@@ -171,7 +171,11 @@ version.
 ### The coursework workflow
 
 Search → screen → read → matrix → reference list. Each step is a subcommand,
-and the state carries between them in a saved JSON file.
+and the state carries between them in a saved JSON file. The general research
+methodology behind this workflow — literature search mechanics, multi-round
+keyword refinement, screening, literature/synthesis matrices, the research
+process and proposal structure — is recorded in
+[`docs/research-methods.md`](docs/research-methods.md).
 
 ```bash
 # 1. Search, narrowed and recorded in the result file's meta.

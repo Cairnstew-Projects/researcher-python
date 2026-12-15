@@ -292,6 +292,32 @@ def test_readme_python_example_runs_offline(
     capsys.readouterr()  # discard the example's own prints
 
 
+# -- module research-methods reference -------------------------------------
+
+RESEARCH_METHODS_DOC = ROOT / "docs" / "research-methods.md"
+
+
+def test_research_methods_reference_exists_and_is_linked_from_readme() -> None:
+    assert RESEARCH_METHODS_DOC.is_file(), "docs/research-methods.md is missing"
+    assert "docs/research-methods.md" in README.read_text()
+
+
+def test_research_methods_reference_covers_general_concepts() -> None:
+    text = RESEARCH_METHODS_DOC.read_text().lower()
+    for concept in (
+        "finermaps",
+        "read + write + refine",
+        "literature matrix",
+        "synthesis matrix",
+        "design science research",
+        "out of scope",
+    ):
+        assert concept in text, f"research-methods doc lost the concept: {concept}"
+    # General reference only: no institution- or assessment-specific details.
+    for banned in ("gcu", "mmi226823", "cw1", "cw2", "fit to sit", "lsep", "hua tianfield"):
+        assert banned not in text, f"research-methods doc leaked institutional detail: {banned}"
+
+
 # -- .opencode MCP wiring ---------------------------------------------------
 
 OPENCODE_JSON = ROOT / ".opencode" / "opencode.json"

@@ -157,6 +157,8 @@ Unified Python wrapper + CLI to search/fetch scholarly papers across 5 sources (
 
 ## Session log (newest first, max ~10 lines; prune old entries)
 
+- 2026-12-14 — **general research-methods reference**: new `docs/research-methods.md` distils the non-ethics research material into an institution-neutral reference — literature search mechanics and keyword formulation, the multi-round Read + Write + Refine loop, article-extraction template, research types/artefacts, topics/research questions/FINERMAPS, research process and design science, literature review and matrices, research proposal structure, academic writing/referencing, a worked round-log example, and a concept→tool mapping table. GCU/assessment-specific details stripped. README "coursework workflow" links it; `tests/test_docs.py` guards its presence/concepts and absence of institution-specific leaks. Vault notes untouched.
+
 - 2026-10-27 — **MCP v1 pin (D41) + skill fix**: `mcp>=1.9,<2`, lock 1.30.0; `test_mcp_server.py` fails on v2 instead of skipping and adds a stdio `tools/list` smoke test. `research-rounds` division-of-labour now makes reading agent-owned with the human auditing the notes. 1304 dev-shell tests; sandbox `nix build` 1303 passed + 1 skipped. PR open.
 
 - 2026-10-21 — **Phase 2 + deferred items (D40)**: MCP `RESEARCHER_MCP_PROFILE=lite` (11 tools, `LITE_TOOLS`, env/arg resolution, ConfigurationError on unknown); matrix `cite_key` column with collision-safe keys from `bibtex_pairs` and `cite_keys=` reuse. README documents both. 1295 dev-shell tests; sandbox `nix build` 1294 passed + 9 skipped. Committed/pushed with the handoff work.
