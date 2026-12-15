@@ -1,0 +1,81 @@
+# Local opencode-ci audit actions not covered by opencode-defaults.yml.
+#
+# Every action is a read-only `plan` prompt under prompts/; dispatch manually
+# with confirm-spend=true. The usage gate runs before the paid step, and the
+# checker runs only when the gate permits it.
+name: opencode local actions
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Read-only audit to run"
+        type: choice
+        options: [adapter-audit, mcp-audit, recall-guard]
+        default: adapter-audit
+      scope:
+        description: "Audit focus (blank = all adapters / full profile / committed fixture)"
+        type: string
+        default: ""
+      confirm-spend:
+        description: "Confirm the model spend for this run"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: opencode-local-${{ inputs.action }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: inputs.confirm-spend == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check usage budget
+        id: gate
+        uses: Cairnstew/opencode-ci@1ae912846f52113b59cf6dedb4e08525afd3684d # v0.7.2
+        with:
+          command: gate
+          oidc: true
+          oidc-client-id: "sk_e0148480-72ed-49ad-951e-00d9b9723142"
+          exit-on: never
+          upload-artifacts: false
+
+      - name: Set up uv
+        if: steps.gate.outputs.should_run == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Sync Python environment
+        if: steps.gate.outputs.should_run == 'true'
+        run: uv sync --locked --all-extras --group dev
+
+      - name: Run audit prompt
+        id: run
+        if: steps.gate.outputs.should_run == 'true'
+        uses: Cairnstew/opencode-ci@1ae912846f52113b59cf6dedb4e08525afd3684d # v0.7.2
+        with:
+          command: run
+          prompt-template: ${{ inputs.action }}
+          prompt-dir: prompts
+          agent: plan
+          vars: |
+            scope=${{ inputs.scope }}
+          context: |
+            AGENTS.md
+            README.md
+            pyproject.toml
+          artifacts-dir: .opencode-ci/${{ inputs.action }}
+          timeout: 25m
+          oidc: true
+          oidc-client-id: "sk_e0148480-72ed-49ad-951e-00d9b9723142"
