@@ -39,12 +39,18 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from . import __version__
-from . import citation, extract, format as bib, handoff as handoff_mod, matrix, pipeline, relevance, web_sources
+from . import citation, extract, format as bib, handoff as handoff_mod, matrix, pipeline, relevance, themes as themes_mod, vocabulary, web_sources
 from .config import Settings, load_settings
 from .download import download_pdf
 from .errors import ConfigurationError, ResearcherError
 from .models import SORT_MODES, TRIAGE_LABELS, Paper, sort_papers
 from .prisma import render_prisma_markdown
+from .query import (
+    QueryPlan,
+    flatten_terms,
+    parse_concept_flag,
+    query_variants,
+)
 from .screening import LabelUpdate, PrescreenCriteria, apply_updates
 from .sources.base import SEARCH_FIELDS, SearchFilters
 from .sources import DEFAULT_SOURCES, source_names
@@ -69,8 +75,9 @@ _SERVER_INSTRUCTIONS = (
     "SEARCHING: prefer sort='score' plus top_ratio over raising max_results: "
     "each source ranks by a private, mutually incomparable score. min_score is "
     "absolute and removes nothing on a long query; top_ratio is scale-free and "
-    "cuts the tail. The reply reports dropped, terms and each record's "
-    "relevance.\n"
+    "cuts the tail. Pass concepts=['term1|term2', ...] instead of query for a "
+    "concept-group search (OR within a concept, AND across). The reply reports "
+    "dropped, terms and each record's relevance.\n"
     "\n"
     "WORKSPACES: open_workspace(path) makes search_papers persist (merge, "
     "append-only log, one search_id). A page after the first reuses that "
@@ -592,8 +599,11 @@ def _search_signature(
     min_score: float | None,
     top_ratio: float | None,
     min_citations: int | None,
+    min_citations_per_year: float | None,
+    as_of: int | None,
     enrich: bool | None,
     round_number: int | None,
+    plan_key: str | None = None,
 ) -> tuple[Any, ...]:
     """Every input that changes the result — a page must match its first call."""
     if isinstance(sources, str):
@@ -602,24 +612,34 @@ def _search_signature(
         source_key = tuple(sources) if sources else None
     return (
         query,
+        plan_key,
         source_key,
         max_results,
         sort,
         filters.year_from,
         filters.year_to,
         filters.field,
+        filters.venue,
+        filters.author,
         tuple(filters.types or ()),
         tuple(filters.exclude_types or ()),
         min_score,
         top_ratio,
         min_citations,
+        min_citations_per_year,
+        as_of,
         enrich,
         round_number,
     )
 
 
 def _persisted_page_result(
-    target: Workspace, query: str, sort: str
+    target: Workspace,
+    query: str,
+    sort: str,
+    *,
+    terms: list[str] | None = None,
+    as_of: int | None = None,
 ) -> pipeline.PipelineResult:
     """A page of the canonical set, for when the original result is gone.
 
@@ -627,22 +647,29 @@ def _persisted_page_result(
     a changed search).  It never writes: the workspace already owns the set and
     its log row, so paging stays read-only.
     """
-    terms = relevance.query_terms(query)
-    papers = sort_papers(list(target.papers), sort, query=query or None)
-    return pipeline.PipelineResult(papers=papers, terms=terms)
+    resolved_terms = list(terms) if terms is not None else relevance.query_terms(query)
+    papers = sort_papers(
+        list(target.papers), sort, query=query or None, as_of=as_of
+    )
+    return pipeline.PipelineResult(papers=papers, terms=resolved_terms)
 
 
 def _tool_search(
-    query: str,
+    query: str | None = None,
+    concepts: list[str] | None = None,
     sources: list[str] | None = None,
     max_results: int = 10,
     sort: str = "relevance",
     year_from: int | None = None,
     year_to: int | None = None,
     field: str = "any",
+    venue: str = "",
+    author: str = "",
     min_score: float | None = None,
     top_ratio: float | None = None,
     min_citations: int | None = None,
+    min_citations_per_year: float | None = None,
+    as_of: int | None = None,
     workspace: str | None = None,
     types: list[str] | None = None,
     exclude_types: list[str] | None = None,
@@ -673,6 +700,33 @@ def _tool_search(
                 f"unknown sort {sort!r}; expected one of {', '.join(SORT_MODES)}"
             )
         )
+    has_query = bool((query or "").strip())
+    has_concepts = bool(concepts)
+    if has_query == has_concepts:
+        return _fail(
+            ConfigurationError(
+                "search_papers needs exactly one of query or concepts (list of "
+                "'term1|term2' concept groups)"
+            )
+        )
+    plan: QueryPlan | None = None
+    if concepts:
+        try:
+            plan = QueryPlan.from_concepts(
+                [parse_concept_flag(item) for item in concepts]
+            )
+            query_variants(plan)
+        except (ConfigurationError, ValueError) as exc:
+            return _fail(
+                exc if isinstance(exc, ResearcherError) else ConfigurationError(str(exc))
+            )
+        query_text = plan.query
+        search_query: str | QueryPlan = plan
+        plan_key = json.dumps(plan.to_dict(), sort_keys=True)
+    else:
+        query_text = str(query)
+        search_query = query_text
+        plan_key = None
     try:
         from .work_types import DEFAULT_SEARCH_EXCLUDE_TYPES, resolve_types
 
@@ -689,6 +743,8 @@ def _tool_search(
             field=field,
             types=requested_types,
             exclude_types=effective_excludes,
+            venue=venue,
+            author=author,
         )
     except ValueError as exc:
         return {
@@ -705,7 +761,7 @@ def _tool_search(
         namespace = _cache_namespace(target.path if target is not None else None)
         round_number = target.round if target is not None else None
         signature = _search_signature(
-            query,
+            query_text,
             sources=sources,
             max_results=max_results,
             sort=sort,
@@ -713,8 +769,11 @@ def _tool_search(
             min_score=min_score,
             top_ratio=top_ratio,
             min_citations=min_citations,
+            min_citations_per_year=min_citations_per_year,
+            as_of=as_of,
             enrich=enrich,
             round_number=round_number,
+            plan_key=plan_key,
         )
         cached = _page_cache_get(namespace, signature) if offset > 0 else None
         if cached is not None:
@@ -724,11 +783,17 @@ def _tool_search(
         elif offset > 0 and target is not None:
             # The original result is gone (restart / changed search).  Serve the
             # page read-only from the canonical set rather than searching twice.
-            result = _persisted_page_result(target, query, sort)
+            result = _persisted_page_result(
+                target,
+                query_text,
+                sort,
+                terms=flatten_terms(plan) if plan is not None else None,
+                as_of=as_of,
+            )
             page_source = "workspace_set"
         elif target is not None:
             outcome = target.search(
-                query,
+                search_query,
                 sources=sources,
                 max_results=max_results,
                 sort=sort,
@@ -736,6 +801,8 @@ def _tool_search(
                 min_score=min_score,
                 top_ratio=top_ratio,
                 min_citations=min_citations,
+                min_citations_per_year=min_citations_per_year,
+                as_of=as_of,
                 enrich=enrich,
                 channel="mcp",
                 settings=_settings(),
@@ -746,7 +813,7 @@ def _tool_search(
             )
         else:
             result = pipeline.search(
-                query,
+                search_query,
                 sources=sources,
                 max_results=max_results,
                 sort=sort,
@@ -755,6 +822,8 @@ def _tool_search(
                 min_score=min_score,
                 top_ratio=top_ratio,
                 min_citations=min_citations,
+                min_citations_per_year=min_citations_per_year,
+                as_of=as_of,
                 enrich=enrich,
             )
             _page_cache_put(namespace, signature, _CachedSearch(result))
@@ -762,19 +831,34 @@ def _tool_search(
         return _fail(exc)
 
     payload = _search_payload(
-        result, query, detail=detail, fields=fields, offset=offset, limit=limit
+        result, query_text, detail=detail, fields=fields, offset=offset, limit=limit
     )
     payload["page_source"] = page_source
+    if result.query_plan is not None:
+        payload["query_plan"] = result.query_plan
+    if result.variants:
+        payload["expansion"] = [
+            {
+                "source": entry["source"],
+                "mode": entry["mode"],
+                "variants": len(entry["variants"]),
+            }
+            for entry in result.variants
+        ]
     payload["filters"] = {
         "year_from": year_from,
         "year_to": year_to,
         "field": field,
+        "venue": filters.venue,
+        "author": filters.author,
         "types": list(filters.types),
         "exclude_types": list(filters.exclude_types or ()),
     }
     payload["min_score"] = min_score
     payload["top_ratio"] = top_ratio
     payload["min_citations"] = min_citations
+    payload["min_citations_per_year"] = min_citations_per_year
+    payload["as_of"] = result.as_of if result.as_of is not None else as_of
     payload["enrich"] = enrich
     payload["versions_linked"] = result.versions_linked
     payload["dropped_types"] = result.dropped_types
@@ -887,8 +971,13 @@ def _tool_synthesis(
     format: str = "csv",
     require_screening: bool = False,
     workspace: str | None = None,
+    style: str = "cross-tab",
+    themes: list[str] | None = None,
+    labels: list[str] | None = None,
+    min_theme_papers: int = 2,
+    top_themes: int = 12,
 ) -> dict[str, Any]:
-    """Render the Synthesis Matrix: ``dimension`` cross-tabbed against screening."""
+    """Render the Synthesis Matrix (cross-tab or theme x source)."""
     try:
         papers = _papers_for(
             identifiers, query, from_file, sources, max_results, workspace
@@ -897,6 +986,61 @@ def _tool_synthesis(
         return _fail(exc)
     if format not in _MATRIX_FORMATS:
         return _fail_bad_matrix_format(format)
+    if style not in ("cross-tab", "themes"):
+        return _fail(
+            ConfigurationError(
+                f"unknown synthesis style {style!r}; expected cross-tab or themes"
+            )
+        )
+    if style == "cross-tab" and (
+        themes is not None or labels is not None
+        or min_theme_papers != 2 or top_themes != 12
+    ):
+        return _fail(
+            ConfigurationError(
+                "themes/labels/min_theme_papers/top_themes apply only to "
+                "style='themes'"
+            )
+        )
+    if style == "themes":
+        try:
+            explicit = (
+                [themes_mod.parse_theme_flag(item) for item in themes]
+                if themes
+                else None
+            )
+            chosen_labels = (
+                None
+                if labels is None
+                else (list(TRIAGE_LABELS) if len(labels) == 0 else list(labels))
+            )
+            result = themes_mod.themed_synthesis(
+                papers,
+                explicit,
+                labels=chosen_labels,
+                min_theme_papers=min_theme_papers,
+                top_themes=top_themes,
+                require_screening=require_screening,
+            )
+        except (ResearcherError, ValueError) as exc:
+            return _fail(
+                exc if isinstance(exc, ResearcherError) else ConfigurationError(str(exc))
+            )
+        text = (
+            themes_mod.render_themed_markdown(result)
+            if format == "markdown"
+            else themes_mod.render_themed_csv(result)
+        )
+        return _ok(
+            format=format,
+            style="themes",
+            count=len(result.columns),
+            text=text,
+            themes=[t.to_dict() for t in result.themes],
+            columns=list(result.columns),
+            warnings=list(result.warnings),
+            screening=matrix.screening_report(papers),
+        )
     try:
         if format == "markdown":
             text = matrix.render_synthesis_markdown(
@@ -925,37 +1069,170 @@ def _tool_screen_summary(
     sources: list[str] | None = None,
     max_results: int = 25,
     workspace: str | None = None,
+    by: list[str] | None = None,
+    top: int = 10,
 ) -> dict[str, Any]:
-    """Screening counts per triage label, for a methods/appendix section."""
+    """Screening counts per triage label, optionally with composition buckets."""
     try:
         papers = _papers_for(
             identifiers, query, from_file, sources, max_results, workspace
         )
     except ResearcherError as exc:
         return _fail(exc)
-    return _ok(
+    payload: dict[str, Any] = _ok(
         count=len(papers),
         labels=list(TRIAGE_LABELS),
         summary=matrix.screen_summary(papers),
         # `ready`/`message` answer "can this be submitted as a screened set?".
         screening=matrix.screening_report(papers),
     )
+    if by is not None:
+        try:
+            payload["composition"] = matrix.composition_report(
+                papers, by=by or ("category", "venue", "year"), top=top
+            )
+        except ResearcherError as exc:
+            return _fail(exc)
+    return payload
 
 
 #: Matrix render formats (matrices are tables, not reference lists).
 _MATRIX_FORMATS = ("csv", "markdown")
 
+def _tool_vocabulary(
+    identifiers: list[str] | None = None,
+    query: str | None = None,
+    from_file: str | None = None,
+    sources: list[str] | None = None,
+    max_results: int = 25,
+    workspace: str | None = None,
+    label: list[str] | None = None,
+    references: bool = False,
+    top: int = 30,
+    format: str = "json",
+) -> dict[str, Any]:
+    """Mine candidate next-round keywords from the selected (default: core) set."""
+    try:
+        papers = _papers_for(
+            identifiers, query, from_file, sources, max_results, workspace
+        )
+    except ResearcherError as exc:
+        return _fail(exc)
+    if format not in ("json", "markdown"):
+        return _fail(
+            ConfigurationError(
+                f"unknown vocabulary format {format!r}; expected one of json, markdown"
+            )
+        )
+    if label is None:
+        selected = ["core"]
+    elif len(label) == 0:
+        selected = list(TRIAGE_LABELS)
+    else:
+        selected = list(label)
+    unknown = [name for name in selected if name not in TRIAGE_LABELS]
+    if unknown:
+        return _fail(
+            ConfigurationError(
+                f"unknown label(s) {', '.join(unknown)}; expected one of "
+                f"{', '.join(TRIAGE_LABELS)}"
+            )
+        )
+    selected_papers = [p for p in papers if p.triage_label() in set(selected)]
+    reference_papers: list[Paper] = []
+    reference_errors: list[str] = []
+    if references:
+        for paper in selected_papers:
+            try:
+                cite_result = citation.references(
+                    paper, limit=max_results, settings=_settings()
+                )
+            except ResearcherError as exc:
+                reference_errors.append(
+                    f"{paper.primary_id() or paper.title}: {type(exc).__name__}: {exc}"
+                )
+                continue
+            reference_papers.extend(cite_result.papers)
+            for name, error in cite_result.errors.items():
+                reference_errors.append(
+                    f"{paper.primary_id() or paper.title} references/{name}: "
+                    f"{type(error).__name__}: {error}"
+                )
+    try:
+        report = vocabulary.mine_vocabulary(
+            selected_papers,
+            query or "",
+            references=reference_papers,
+            top=top,
+        )
+    except ResearcherError as exc:
+        return _fail(exc)
+    payload: dict[str, Any] = _ok(
+        format=format,
+        count=len(selected_papers),
+        **report.to_dict(),
+    )
+    if format == "markdown":
+        payload["text"] = report.to_markdown()
+    if reference_errors:
+        payload["reference_errors"] = reference_errors
+    return payload
+
+
+def _tool_saturation(
+    workspace: str | None = None,
+    threshold: float = 0.05,
+    format: str = "json",
+) -> dict[str, Any]:
+    """Round deltas and a saturation signal for an existing workspace."""
+    if format not in ("json", "markdown"):
+        return _fail(
+            ConfigurationError(
+                f"unknown saturation format {format!r}; expected json or markdown"
+            )
+        )
+    try:
+        target = _resolve_workspace(workspace)
+        if target is None:
+            return _fail(
+                ConfigurationError("saturation needs a workspace; pass workspace='...'")
+            )
+        if not target.exists():
+            return _fail(
+                ConfigurationError(f"{target.path}: not a workspace")
+            )
+        report = target.round_report(new_ratio_threshold=threshold)
+    except ResearcherError as exc:
+        return _fail(exc)
+    payload: dict[str, Any] = _ok(format=format, **report.to_dict())
+    if format == "markdown":
+        from .saturation import render_saturation_markdown
+
+        payload["text"] = render_saturation_markdown(report)
+    return payload
+
+
 #: Kinds of artefact ``report`` renders.  ``screen_summary`` is the old tool
 #: name, kept as an accepted alias so a memorised call still works.
-REPORT_KINDS = ("matrix", "synthesis", "screening", "prisma")
+REPORT_KINDS = (
+    "matrix", "synthesis", "screening", "prisma", "saturation", "vocabulary",
+)
 _REPORT_ALIASES = {"screen_summary": "screening"}
 _REPORT_FORMATS: dict[str, tuple[str, ...]] = {
     "matrix": _MATRIX_FORMATS,
     "synthesis": _MATRIX_FORMATS,
     "screening": (),
     "prisma": ("json", "markdown"),
+    "saturation": ("json", "markdown"),
+    "vocabulary": ("json", "markdown"),
 }
-_REPORT_DEFAULT_FORMAT = {"matrix": "csv", "synthesis": "csv", "prisma": "json"}
+_REPORT_DEFAULT_FORMAT = {
+    "matrix": "csv",
+    "synthesis": "csv",
+    "prisma": "json",
+    "saturation": "json",
+    "vocabulary": "json",
+}
 
 
 def _tool_report(
@@ -970,8 +1247,19 @@ def _tool_report(
     format: str | None = None,
     require_screening: bool = False,
     workspace: str | None = None,
+    label: list[str] | None = None,
+    references: bool = False,
+    top: int = 30,
+    threshold: float = 0.05,
+    style: str = "cross-tab",
+    themes: list[str] | None = None,
+    labels: list[str] | None = None,
+    min_theme_papers: int = 2,
+    top_themes: int = 12,
+    by: list[str] | None = None,
+    top_buckets: int = 10,
 ) -> dict[str, Any]:
-    """Dispatch one of the report artefacts (matrix, synthesis, counts, PRISMA).
+    """Dispatch one of the report artefacts (matrix, synthesis, counts, PRISMA, vocabulary).
 
     One tool instead of four: the input model is shared, and a single enum is
     cheaper in the tool schema than four near-identical signatures.  Each kind
@@ -986,6 +1274,96 @@ def _tool_report(
                 f"{', '.join(REPORT_KINDS)}"
             )
         )
+    if resolved != "vocabulary" and (label is not None or references or top != 30):
+        return _fail(
+            ConfigurationError(
+                "label/references/top apply only to kind='vocabulary'"
+            )
+        )
+    if resolved != "saturation" and threshold != 0.05:
+        return _fail(
+            ConfigurationError("threshold applies only to kind='saturation'")
+        )
+    if resolved != "synthesis" and (
+        style != "cross-tab" or themes is not None or labels is not None
+        or min_theme_papers != 2 or top_themes != 12
+    ):
+        return _fail(
+            ConfigurationError(
+                "style/themes/labels/min_theme_papers/top_themes apply only to "
+                "kind='synthesis'"
+            )
+        )
+    if resolved != "screening" and (by is not None or top_buckets != 10):
+        return _fail(
+            ConfigurationError("by/top_buckets apply only to kind='screening'")
+        )
+
+    if resolved == "saturation":
+        if identifiers or query or from_file:
+            return _fail(
+                ConfigurationError(
+                    "kind='saturation' reads the workspace; do not pass "
+                    "identifiers/query/from_file"
+                )
+            )
+        if columns is not None:
+            return _fail(ConfigurationError("columns applies only to kind='matrix'"))
+        if dimension != "year":
+            return _fail(
+                ConfigurationError("dimension applies only to kind='synthesis'")
+            )
+        if require_screening:
+            return _fail(
+                ConfigurationError(
+                    "require_screening applies only to matrix/synthesis"
+                )
+            )
+        chosen = _REPORT_DEFAULT_FORMAT["saturation"] if format is None else format
+        if chosen not in _REPORT_FORMATS["saturation"]:
+            return _fail(
+                ConfigurationError(
+                    f"unknown saturation format {chosen!r}; expected one of "
+                    f"{', '.join(_REPORT_FORMATS['saturation'])}"
+                )
+            )
+        payload = _tool_saturation(workspace, threshold, chosen)
+        return {**payload, "kind": resolved}
+
+    if resolved == "vocabulary":
+        if columns is not None:
+            return _fail(ConfigurationError("columns applies only to kind='matrix'"))
+        if dimension != "year":
+            return _fail(
+                ConfigurationError("dimension applies only to kind='synthesis'")
+            )
+        if require_screening:
+            return _fail(
+                ConfigurationError(
+                    "require_screening applies only to matrix/synthesis"
+                )
+            )
+        chosen = _REPORT_DEFAULT_FORMAT["vocabulary"] if format is None else format
+        if chosen not in _REPORT_FORMATS["vocabulary"]:
+            return _fail(
+                ConfigurationError(
+                    f"unknown vocabulary format {chosen!r}; expected one of "
+                    f"{', '.join(_REPORT_FORMATS['vocabulary'])}"
+                )
+            )
+        payload = _tool_vocabulary(
+            identifiers,
+            query,
+            from_file,
+            sources,
+            max_results,
+            workspace,
+            label=label,
+            references=references,
+            top=top,
+            format=chosen,
+        )
+        return {**payload, "kind": resolved}
 
     if resolved == "prisma":
         if identifiers or query or from_file:
@@ -1042,7 +1420,8 @@ def _tool_report(
                 )
             )
         payload = _tool_screen_summary(
-            identifiers, query, from_file, sources, max_results, workspace
+            identifiers, query, from_file, sources, max_results, workspace,
+            by=by, top=top_buckets,
         )
         return {**payload, "kind": resolved}
 
@@ -1077,6 +1456,11 @@ def _tool_report(
             chosen,
             require_screening,
             workspace,
+            style=style,
+            themes=themes,
+            labels=labels,
+            min_theme_papers=min_theme_papers,
+            top_themes=top_themes,
         )
     return {**payload, "kind": resolved}
 
@@ -1339,6 +1723,7 @@ def _tool_handoff(
     labels: list[str] | None = None,
     require_screening: bool = True,
     include_prisma: bool = True,
+    include_outline: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
     """Write a versioned research bundle for a paper-writing tool."""
@@ -1369,6 +1754,7 @@ def _tool_handoff(
             labels=labels,
             require_screening=require_screening,
             include_prisma=include_prisma,
+            include_outline=include_outline,
             force=force,
         )
     except ResearcherError as exc:
@@ -1499,6 +1885,7 @@ def _tool_bibliography(
     from_file: str | None = None,
     accessed: str = "",
     workspace: str | None = None,
+    in_text: bool = False,
 ) -> dict[str, Any]:
     """Render a reference list: harvard, BibTeX, RIS or CSL-JSON.
 
@@ -1559,6 +1946,21 @@ def _tool_bibliography(
     except ResearcherError as exc:
         return _fail(exc)
 
+    if in_text:
+        if format != "harvard":
+            return _fail(
+                ConfigurationError("in_text supports the harvard style only")
+            )
+        entries = bib.harvard_citation_entries(papers)
+        return _ok(
+            format="harvard",
+            in_text=True,
+            count=len(papers),
+            entries=entries,
+            citations={entry["key"]: entry["citation"] for entry in entries},
+            cite_map={entry["cite_key"]: entry["citation"] for entry in entries},
+            errors=errors,
+        )
     renderer = {
         "harvard": lambda ps: bib.render_harvard(ps, accessed=accessed),
         "bibtex": bib.render_bibtex,
@@ -1750,16 +2152,21 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
     # --- scholarly core ------------------------------------------------
     @register
     def search_papers(
-        query: str,
+        query: str | None = None,
+        concepts: list[str] | None = None,
         sources: list[str] | None = None,
         max_results: int = 10,
         sort: str = "relevance",
         year_from: int | None = None,
         year_to: int | None = None,
         field: str = "any",
+        venue: str = "",
+        author: str = "",
         min_score: float | None = None,
         top_ratio: float | None = None,
         min_citations: int | None = None,
+        min_citations_per_year: float | None = None,
+        as_of: int | None = None,
         workspace: str | None = None,
         types: list[str] | None = None,
         exclude_types: list[str] | None = None,
@@ -1770,28 +2177,29 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         limit: int | None = 10,
         offset: int = 0,
     ) -> dict:
-        """Search papers across sources; merged, deduped, summarized and paged.
+        """Search papers across sources; merged, deduped, paged.
 
-        ``max_results`` caps each source's retrieval. ``limit``/``offset`` page
-        the merged set (default 10 rows); the reply reports ``summary``,
-        ``kept``, ``has_more`` and ``next_offset``. ``detail`` is ``summary``
-        (default, no abstract), ``compact`` (240-char excerpt) or ``full``;
-        ``fields`` projects exact keys and wins over it. ``sort='score'`` plus
-        ``top_ratio`` beats a large ``max_results`` because source scores are
-        incomparable. ``errors`` reports per-source failures without aborting
-        the call. Use ``get_paper`` for one complete record.
+        ``max_results`` caps each source; ``limit``/``offset`` page the merged
+        set (default 10). ``detail``: summary|compact|full; ``fields`` projects
+        keys. Pass concepts (not query) for concept groups. Reply reports
+        summary, kept, has_more, next_offset and per-source errors.
         """
         return _tool_search(
             query,
+            concepts=concepts,
             sources=sources,
             max_results=max_results,
             sort=sort,
             year_from=year_from,
             year_to=year_to,
             field=field,
+            venue=venue,
+            author=author,
             min_score=min_score,
             top_ratio=top_ratio,
             min_citations=min_citations,
+            min_citations_per_year=min_citations_per_year,
+            as_of=as_of,
             workspace=workspace,
             types=types,
             exclude_types=exclude_types,
@@ -1845,17 +2253,15 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         from_file: str | None = None,
         accessed: str = "",
         workspace: str | None = None,
+        in_text: bool = False,
     ) -> dict:
-        """Render a reference list as harvard (default), BibTeX, RIS or CSL-JSON.
-
-        Inputs: explicit ``identifiers``, a live ``query``, or ``from_file`` —
-        a saved JSON/JSONL result set.  ``from_file`` is the reproducible
-        route: it renders exactly what was screened.  ``accessed`` supplies the
-        access date Harvard's "Available at" line wants.
+        """Render a reference list (harvard default, BibTeX, RIS, CSL-JSON)
+        from ids/query/from_file/workspace; ``in_text=True`` returns in-text
+        Harvard citations keyed by id and cite key instead.
         """
         return _tool_bibliography(
             identifiers, query, format, sources, max_results, from_file,
-            accessed, workspace,
+            accessed, workspace, in_text,
         )
 
     # --- web sources ---------------------------------------------------
@@ -1878,7 +2284,8 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
     @register
     def report(
         kind: Literal[
-            "matrix", "synthesis", "screening", "prisma", "screen_summary"
+            "matrix", "synthesis", "screening", "prisma", "saturation",
+            "vocabulary", "screen_summary",
         ],
         identifiers: list[str] | None = None,
         query: str | None = None,
@@ -1890,16 +2297,23 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         format: str | None = None,
         require_screening: bool = False,
         workspace: str | None = None,
+        label: list[str] | None = None,
+        references: bool = False,
+        top: int = 30,
+        threshold: float = 0.05,
+        style: str = "cross-tab",
+        themes: list[str] | None = None,
+        labels: list[str] | None = None,
+        min_theme_papers: int = 2,
+        top_themes: int = 12,
+        by: list[str] | None = None,
+        top_buckets: int = 10,
     ) -> dict:
-        """Render one report artefact from a saved set or workspace.
-
-        ``kind='matrix'`` (``columns``, csv|markdown), ``'synthesis'``
-        (``dimension``, csv|markdown), ``'screening'`` (counts per label) or
-        ``'prisma'`` (workspace only, json|markdown). Inputs: identifiers,
-        query, from_file or workspace. Check ``screening.ready`` before
-        treating a matrix as screened; pass ``require_screening=True`` to
-        refuse an unscreened set. ``screen_summary`` is an alias for
-        ``screening``.
+        """Report from ids/query/from_file/workspace: matrix, synthesis
+        (style cross-tab|themes, themes, labels, dimension), screening,
+        prisma or saturation (workspace only), or vocabulary (label defaults
+        core, [] for all; references; top). Check screening.ready first;
+        require_screening refuses an unscreened set.
         """
         return _tool_report(
             kind,
@@ -1913,6 +2327,17 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
             format=format,
             require_screening=require_screening,
             workspace=workspace,
+            label=label,
+            references=references,
+            top=top,
+            threshold=threshold,
+            style=style,
+            themes=themes,
+            labels=labels,
+            min_theme_papers=min_theme_papers,
+            top_themes=top_themes,
+            by=by,
+            top_buckets=top_buckets,
         )
 
     @register
@@ -2024,14 +2449,13 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         labels: list[str] | None = None,
         require_screening: bool = True,
         include_prisma: bool = True,
+        outline: str | None = None,
         force: bool = False,
     ) -> dict:
-        """Write a versioned research bundle for a paper-writing tool.
-
-        Includes only ``core`` + ``general`` by default, renders the bibliography
-        and a citation-key map from one pass, and refuses an unscreened set
-        unless ``require_screening=False``. The bundle is designed for
-        ``paper-handler research import`` and contains no network side effects.
+        """Write a versioned research bundle (included records core+general
+        by default); outline='literature-review'|'proposal'|'both' also
+        writes human-owned outline files. Refuses an unscreened set unless
+        require_screening=False.
         """
         return _tool_handoff(
             source,
@@ -2039,6 +2463,7 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
             labels,
             require_screening,
             include_prisma,
+            outline,
             force,
         )
 

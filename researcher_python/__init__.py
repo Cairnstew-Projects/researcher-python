@@ -73,17 +73,23 @@ from .format import (
     to_ris,
 )
 from .extract import extract_text, find_quotes, quote_snippets
+from .notes import EXTRACTION_SECTIONS, render_extraction_template
+from .outline import OUTLINE_KINDS, render_outline
 from .format import (
     harvard_author_sort_key,
     harvard_citation,
+    harvard_citation_entries,
     harvard_citation_map,
     harvard_entry,
     render_harvard,
     to_harvard,
 )
 from .matrix import (
+    COMPOSITION_DIMENSIONS,
     LITERATURE_COLUMNS,
     column_names,
+    composition_report,
+    render_composition_markdown,
     matrix_row,
     matrix_rows,
     render_matrix_csv,
@@ -99,6 +105,7 @@ from .matrix import (
     to_synthesis_markdown,
 )
 from .models import (
+    AGE_EXPONENT,
     SORT_MODES,
     TRIAGE_LABELS,
     Author,
@@ -106,6 +113,7 @@ from .models import (
     Paper,
     PaperIndex,
     PaperVersion,
+    citations_per_year,
     dedupe,
     merge,
     merge_sets,
@@ -114,8 +122,10 @@ from .models import (
 from .prisma import prisma_report, render_prisma_markdown
 from .handoff import DEFAULT_LABELS, HANDOFF_SCHEMA_VERSION, build_handoff
 from .work_types import (
+    BIBLIOGRAPHY_SOURCE_TYPES,
     CANONICAL_WORK_TYPES,
     DEFAULT_SEARCH_EXCLUDE_TYPES,
+    bibliography_source_type,
     normalize_work_type,
     resolve_types,
 )
@@ -146,9 +156,60 @@ from .relevance import (
     score_paper,
     score_papers,
 )
+from .query import (
+    Concept,
+    QueryPlan,
+    boolean_query,
+    flatten_terms,
+    load_query_plan,
+    parse_concept_flag,
+    query_variants,
+)
 from .sources.base import SEARCH_FIELDS, SearchFilters
 from .pipeline import PipelineResult, get, search
 from .sources import DEFAULT_SOURCES, create_source, get_source_class, source_names
+from .themes import (
+    DEFAULT_DERIVED_THEMES,
+    DEFAULT_MIN_THEME_PAPERS,
+    Theme,
+    ThemedSynthesis,
+    derive_themes,
+    load_themes_file,
+    match_theme,
+    parse_theme_flag,
+    render_themed_csv,
+    render_themed_markdown,
+    themed_synthesis,
+)
+from .saturation import (
+    DEFAULT_NEW_RATIO_THRESHOLD,
+    RoundSummary,
+    SaturationReport,
+    render_saturation_markdown,
+    round_summaries,
+    saturation_report,
+)
+from .vocabulary import (
+    DEFAULT_TOP_TERMS,
+    VocabularyReport,
+    VocabularyTerm,
+    mine_vocabulary,
+)
+from .verify import (
+    Mismatch,
+    Reference,
+    STATUSES,
+    VerificationOutcome,
+    VerificationReport,
+    compare_reference,
+    load_references,
+    parse_bibtex,
+    reference_from_identifier,
+    reference_from_paper,
+    resolve_reference,
+    verify_reference,
+    verify_references,
+)
 from .workspace import (
     LOG_JSONL,
     LOG_MD,
@@ -204,12 +265,16 @@ __all__ = [
     # pipeline
     "DEFAULT_SOURCES",
     "PipelineResult",
+    "AGE_EXPONENT",
     "SEARCH_FIELDS",
     "SORT_MODES",
     "SearchFilters",
+    "citations_per_year",
     "TRIAGE_LABELS",
+    "BIBLIOGRAPHY_SOURCE_TYPES",
     "CANONICAL_WORK_TYPES",
     "DEFAULT_SEARCH_EXCLUDE_TYPES",
+    "bibliography_source_type",
     "MergeOutcome",
     "create_source",
     "dedupe",
@@ -292,13 +357,17 @@ __all__ = [
     # format (Harvard — the coursework-required style)
     "harvard_author_sort_key",
     "harvard_citation",
+    "harvard_citation_entries",
     "harvard_citation_map",
     "harvard_entry",
     "render_harvard",
     "to_harvard",
     # matrix (literature / synthesis matrices)
+    "COMPOSITION_DIMENSIONS",
     "LITERATURE_COLUMNS",
     "column_names",
+    "composition_report",
+    "render_composition_markdown",
     "matrix_row",
     "matrix_rows",
     "render_matrix_csv",
@@ -319,10 +388,62 @@ __all__ = [
     "query_terms",
     "score_paper",
     "score_papers",
+    # concept-group queries (OR within a concept, AND across concepts)
+    "Concept",
+    "QueryPlan",
+    "boolean_query",
+    "flatten_terms",
+    "load_query_plan",
+    "parse_concept_flag",
+    "query_variants",
+    # vocabulary mining (next-round keywords)
+    "DEFAULT_TOP_TERMS",
+    "VocabularyReport",
+    "VocabularyTerm",
+    "mine_vocabulary",
+    # themed synthesis matrix (theme x source + synthesis column)
+    "DEFAULT_DERIVED_THEMES",
+    "DEFAULT_MIN_THEME_PAPERS",
+    "Theme",
+    "ThemedSynthesis",
+    "derive_themes",
+    "load_themes_file",
+    "match_theme",
+    "parse_theme_flag",
+    "render_themed_csv",
+    "render_themed_markdown",
+    "themed_synthesis",
+    # round delta / saturation signal
+    "DEFAULT_NEW_RATIO_THRESHOLD",
+    "RoundSummary",
+    "SaturationReport",
+    "render_saturation_markdown",
+    "round_summaries",
+    "saturation_report",
+    # reference verification
+    "Mismatch",
+    "Reference",
+    "VerificationOutcome",
+    "VerificationReport",
+    "STATUSES",
+    "compare_reference",
+    "load_references",
+    "parse_bibtex",
+    "reference_from_identifier",
+    "reference_from_paper",
+    "resolve_reference",
+    "verify_reference",
+    "verify_references",
     # extract (PDF text and quotes)
     "extract_text",
     "find_quotes",
     "quote_snippets",
+    # article extraction note template
+    "EXTRACTION_SECTIONS",
+    "render_extraction_template",
+    # report outlines (literature review / proposal)
+    "OUTLINE_KINDS",
+    "render_outline",
     # download
     "DownloadResult",
     "download_pdf",

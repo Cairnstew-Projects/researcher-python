@@ -520,6 +520,20 @@ class OpenAlexSource(Source):
                             f"type:{'|'.join(mapped)}",
                         ) if x
                     )
+            if filters.venue:
+                params["filter"] = ",".join(
+                    x for x in (
+                        params.get("filter", ""),
+                        f"primary_location.source.display_name.search:{filters.venue}",
+                    ) if x
+                )
+            if filters.author:
+                params["filter"] = ",".join(
+                    x for x in (
+                        params.get("filter", ""),
+                        f"raw_author_name.search:{filters.author}",
+                    ) if x
+                )
 
         collected: list[Paper] = []
         page = 1

@@ -177,6 +177,46 @@ keyword refinement, screening, literature/synthesis matrices, the research
 process and proposal structure — is recorded in
 [`docs/research-methods.md`](docs/research-methods.md).
 
+A concept-group search expresses the method's synonym/boolean structure without
+hand-assembling one string. Repeat `--concept "term1|term2"` (concepts are
+ANDed, alternatives ORed), or pass a JSON `--query-file` with
+`{"label": "...", "concepts": [["term1", "term2"], ["term3"]]}`. Capable
+adapters (`arxiv`, `pubmed`) receive the compiled boolean query; the others are
+searched per variant and union-merged. The plan and per-source expansion are
+recorded in the workspace log and JSON meta.
+
+```bash
+python -m researcher_python search \
+    --concept "agentic artificial intelligence|agentic AI|autonomous agents" \
+    --concept "security|data poisoning|reward hacking" \
+    --from 2019 --field title --sort score --format json --out results.json
+
+# Mine next-round keywords from the core set (optionally walking its references)
+python -m researcher_python vocabulary --from-file results.json \
+    --label core --references --top 30 --format markdown
+
+# Inspect round deltas and the saturation signal for a workspace
+python -m researcher_python workspace saturation research-out/cw1 --format markdown
+
+# Verify a committed bibliography before submitting it
+python -m researcher_python verify --from-file references.bib --format table
+
+# Write a §3 article-extraction note template next to a downloaded PDF
+python -m researcher_python extract downloads/paper.pdf --template \
+    --from-file results.json --id 10.1/a --quotes --terms "governance"
+
+# Bibliography composition: journals/conferences/books/other, venues, years
+python -m researcher_python summary --from-file results.json \
+    --by category,venue,year --top 10 --format markdown
+
+# In-text citations (2020a/2020b disambiguated) keyed by id and cite key
+python -m researcher_python cite --from-file results.json --format json
+
+# Handoff optional outline files for the literature review / proposal
+python -m researcher_python handoff research-out/cw1 --out handoff \
+    --outline both
+```
+
 ```bash
 # 1. Search, narrowed and recorded in the result file's meta.
 #    --top-ratio cuts the merged set to its top tier; --sort score ranks by
@@ -276,9 +316,12 @@ workspace with no log has no honest identification count.
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |
 | `bibliography` | reference list from ids, a query, or `--from-file` |
+| `cite` | in-text Harvard citations keyed by id / cite key (same map as handoff) |
 | `matrix` | the Literature Matrix (CSV or Markdown) |
-| `synthesis` | the Synthesis Matrix (a dimension × screening) |
-| `summary` | screening counts per triage label |
+| `synthesis` | the Synthesis Matrix: `--style cross-tab` (dimension × screening, default) or `--style themes` (theme × source + synthesis column) |
+| `summary` | screening counts per triage label; `--by category,type,venue,year,access,label` adds composition buckets/percentages |
+| `vocabulary` | next-round keyword candidates mined from the selected/core set |
+| `verify` | resolve and verify references against the sources (`.bib`/`.json`/ids) |
 | `screen` | screen records: set labels / notes, one or a batch (`label` is an alias) |
 | `label` | alias of `screen` (the stored field is still called `label`) |
 | `prescreen` | flag obvious exclusions by rule; report by default, `--apply` writes them |
@@ -338,9 +381,13 @@ To query a source directly, build it from the registry:
 
 ### Narrowing a search
 
-`search(..., filters=SearchFilters(...))` — or `--from/--to/--field` on the CLI,
-`year_from`/`year_to`/`field` on the MCP tool — bounds a search so it can be
-stated once, applied by every source, and written down.
+`search(..., filters=SearchFilters(...))` — or
+`--from/--to/--field/--venue/--author` on the CLI,
+`year_from`/`year_to`/`field`/`venue`/`author` on the MCP tool — bounds a
+search so it can be stated once, applied by every source, and written down.
+Venue and author are folded substring scopes: OpenAlex/Crossref/PubMed/arXiv
+push down what each API supports, and every adapter applies the local guard.
+A record whose venue or author list is unknown is kept, like an unknown year.
 
 ```python
 import researcher_python as rp
@@ -558,6 +605,12 @@ $ python -m researcher_python matrix --from-file core.json \
 That last row is the point: 100 citations in a recent paper can outrank 400 in
 a 1992 one, and the raw count cannot see it (lab03's caution about citation
 counts and age).
+
+The same age-adjusted signal is available on search: `--sort age-adjusted`
+ranks by `citations / age^0.9`, and `--min-citations-per-year F` drops records
+below an age-adjusted floor (unknown citation count or year is kept, as
+always). Pass `--as-of YEAR` to pin the reference year; without it the current
+year is resolved and recorded in the workspace log.
 
 **`--search-log FILE`** appends one provenance row per search — query, field
 scope, sources, kept, dropped and the terms scored against — to a Markdown
@@ -1032,8 +1085,10 @@ replaces the duplicate `label` tool):
 |---|---|---|
 | `kind="matrix"` | ids / query / `from_file` / `workspace`, `columns`, `format` (`csv`\|`markdown`), `require_screening` | Literature Matrix, one row per paper |
 | `kind="synthesis"` | same inputs, `dimension` (`label`/`year`/`type`/`venue`/`open_access`) | dimension × triage-label counts + screening summary |
-| `kind="screening"` | ids / query / `from_file` / `workspace` | counts per triage label + `ready`/`message` |
+| `kind="screening"` | ids / query / `from_file` / `workspace`, `by` (composition dimensions), `top_buckets` | counts per triage label + `ready`/`message`; `composition` buckets when `by` is passed |
 | `kind="prisma"` | `workspace` only, `format` (`json`\|`markdown`) | identified → deduped → screened → included |
+| `kind="vocabulary"` | ids / query / `from_file` / `workspace`, `label` (default `core`, `[]` for all), `references`, `top`, `format` (`json`\|`markdown`) | ranked next-round keyword candidates from the selected set |
+| `kind="saturation"` | `workspace` only, `threshold` (default `0.05`), `format` (`json`\|`markdown`) | per-round deltas + new-record ratio and a heuristic saturation signal |
 
 `screen_summary` is accepted as an alias for `screening`. A kind-specific
 argument used with the wrong kind is a `ConfigurationError`, not a silent

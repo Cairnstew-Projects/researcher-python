@@ -21,13 +21,28 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .. import citation, download, export, format as bib, matrix, pipeline
+from .. import (
+    citation,
+    download,
+    export,
+    format as bib,
+    matrix,
+    pipeline,
+    themes as themes_mod,
+    verify,
+    vocabulary,
+)
 from .. import __version__
 from ..config import ENV_KEYS, Settings
 from ..errors import ConfigurationError, ResearcherError, SourceUnavailableError
 from ..handoff import build_handoff
-from ..models import Paper
+from ..models import TRIAGE_LABELS, Paper
 from ..prisma import render_prisma_markdown
+from ..query import (
+    QueryPlan,
+    load_query_plan,
+    parse_concept_flag,
+)
 from ..screening import (
     PrescreenCriteria,
     LabelUpdate,
@@ -48,6 +63,7 @@ from ..workspace import (
 __all__ = [
     "cmd_bibliography",
     "cmd_citations",
+    "cmd_cite",
     "cmd_download",
     "cmd_extract",
     "cmd_get",
@@ -64,6 +80,8 @@ __all__ = [
     "cmd_sources",
     "cmd_synthesis",
     "cmd_summary",
+    "cmd_verify",
+    "cmd_vocabulary",
     "cmd_web_search",
     "cmd_workspace",
 ]
@@ -273,6 +291,28 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
             "add e.g. --format json"
         )
 
+    query_arg: str | None = args.query
+    concept_flags = list(getattr(args, "concepts", None) or ())
+    query_file = getattr(args, "query_file", None)
+    given_inputs = sum(bool(x) for x in (query_arg, concept_flags, query_file))
+    if given_inputs == 0:
+        raise ConfigurationError(
+            "search needs a query, --concept A|B or --query-file FILE"
+        )
+    if given_inputs > 1:
+        raise ConfigurationError(
+            "give exactly one of the query argument, --concept and --query-file"
+        )
+    plan: QueryPlan | None = None
+    if query_file:
+        plan = load_query_plan(query_file)
+    elif concept_flags:
+        plan = QueryPlan.from_concepts(
+            [parse_concept_flag(value) for value in concept_flags]
+        )
+    query_value: str | QueryPlan = plan if plan is not None else str(query_arg)
+    query_label = plan.query if plan is not None else str(query_arg)
+
     workspace_path = getattr(args, "workspace", None)
     search_log = getattr(args, "search_log", None)
     if workspace_path and search_log:
@@ -298,6 +338,8 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
         field=args.field,
         types=requested_types,
         exclude_types=exclude_types,
+        venue=getattr(args, "venue", "") or "",
+        author=getattr(args, "author", "") or "",
     )
     requested = _requested_sources(args.sources)
     if getattr(args, "no_enrich", False):
@@ -311,7 +353,7 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
     workspace = Workspace(workspace_path, settings=settings) if workspace_path else None
     if workspace is not None:
         outcome = workspace.search(
-            args.query,
+            query_value,
             sources=args.sources,
             max_results=args.max,
             sort=args.sort,
@@ -319,13 +361,15 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
             min_score=args.min_score,
             top_ratio=args.top_ratio,
             min_citations=getattr(args, "min_citations", None),
+            min_citations_per_year=getattr(args, "min_citations_per_year", None),
+            as_of=getattr(args, "as_of", None),
             enrich=enrich,
             channel="cli",
         )
         result = outcome.result
     else:
         result = pipeline.search(
-            args.query,
+            query_value,
             sources=args.sources,
             max_results=args.max,
             sort=args.sort,
@@ -334,22 +378,29 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
             min_score=args.min_score,
             top_ratio=args.top_ratio,
             min_citations=getattr(args, "min_citations", None),
+            min_citations_per_year=getattr(args, "min_citations_per_year", None),
+            as_of=getattr(args, "as_of", None),
             enrich=enrich,
         )
 
     if args.format == "json":
         meta = {
-            "query": args.query,
+            "query": query_label,
+            "query_plan": plan.to_dict() if plan is not None else None,
             "sources": requested,
             "sort": args.sort,
             "year_from": filters.year_from,
             "year_to": filters.year_to,
             "field": filters.field,
+            "venue": filters.venue,
+            "author": filters.author,
             # The relevance floor and the terms it was measured against: without
             # these the saved file cannot explain its own omissions.
             "min_score": args.min_score,
             "top_ratio": args.top_ratio,
             "min_citations": getattr(args, "min_citations", None),
+            "min_citations_per_year": getattr(args, "min_citations_per_year", None),
+            "as_of": result.as_of if result.as_of is not None else getattr(args, "as_of", None),
             "types": list(filters.types),
             "exclude_types": list(filters.exclude_types or ()),
             "dropped": result.dropped,
@@ -361,6 +412,7 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
                 result.enrichment.to_dict() if result.enrichment else None
             ),
             "terms": result.terms,
+            "variants": result.variants,
             "errors": {name: str(err) for name, err in result.errors.items()},
         }
         if outcome is not None:
@@ -427,6 +479,10 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
             floors.append(f"--min-score {args.min_score}")
         if args.top_ratio is not None:
             floors.append(f"--top-ratio {args.top_ratio}")
+        if getattr(args, "min_citations_per_year", None) is not None:
+            floors.append(
+                f"--min-citations-per-year {args.min_citations_per_year}"
+            )
         print(
             f"dropped {result.dropped} record(s) below "
             f"{' and '.join(floors) or 'the relevance floor'} "
@@ -446,7 +502,14 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
         )
     elif search_log:
         SearchLog(search_log).append(
-            _search_log_entry(args, settings, result, requested)
+            _search_log_entry(
+                args,
+                settings,
+                result,
+                requested,
+                query=query_label,
+                query_plan=plan.to_dict() if plan is not None else None,
+            )
         )
         print(f"appended to search log {search_log}", file=sys.stderr)
     return 1 if attempted and len(failed) == len(attempted) else 0
@@ -457,19 +520,27 @@ def _search_log_entry(
     settings: Settings,
     result: pipeline.PipelineResult,
     requested: list[str],
+    *,
+    query: str | None = None,
+    query_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the same log entry a workspace would, for a standalone log."""
     params = SearchParams(
-        query=args.query,
+        query=query if query is not None else args.query,
+        query_plan=query_plan,
         sources=tuple(requested),
         max_results=args.max if args.max is not None else settings.max_results,
         sort=args.sort,
         field=args.field or "any",
         year_from=args.year_from,
         year_to=args.year_to,
+        venue=getattr(args, "venue", "") or "",
+        author=getattr(args, "author", "") or "",
         min_score=args.min_score,
         top_ratio=args.top_ratio,
         min_citations=getattr(args, "min_citations", None),
+        min_citations_per_year=getattr(args, "min_citations_per_year", None),
+        as_of=result.as_of if result.as_of is not None else getattr(args, "as_of", None),
         round=1,
         channel="cli",
     )
@@ -764,11 +835,77 @@ def cmd_matrix(args: argparse.Namespace, settings: Settings) -> int:
     require = getattr(args, "require_screening", False)
 
     if kind == "summary":
+        raw_by = getattr(args, "by", None)
+        if raw_by:
+            dimensions = [part.strip() for part in raw_by.split(",") if part.strip()]
+            unknown = [
+                dim for dim in dimensions
+                if dim not in matrix.COMPOSITION_DIMENSIONS
+            ]
+            if unknown:
+                raise ConfigurationError(
+                    f"unknown composition dimension(s) {', '.join(unknown)}; "
+                    f"available: {', '.join(matrix.COMPOSITION_DIMENSIONS)}"
+                )
+            report = matrix.composition_report(
+                papers, by=dimensions, top=getattr(args, "top", 10)
+            )
+            if args.format == "json":
+                text = json.dumps(report, indent=2, ensure_ascii=False)
+            elif args.format == "markdown":
+                text = matrix.render_composition_markdown(report).rstrip("\n")
+            else:
+                rows: list[list[str]] = []
+                by_payload = report.get("by") or {}
+                if isinstance(by_payload, Mapping):
+                    for dimension, payload in by_payload.items():
+                        if not isinstance(payload, Mapping):
+                            continue
+                        buckets = payload.get("buckets") or {}
+                        if isinstance(buckets, Mapping):
+                            for value, bucket in buckets.items():
+                                if isinstance(bucket, Mapping):
+                                    rows.append(
+                                        [
+                                            str(dimension),
+                                            str(value),
+                                            str(bucket.get("count", 0)),
+                                            str(bucket.get("pct", 0.0)),
+                                        ]
+                                    )
+                        other = payload.get("other")
+                        if isinstance(other, Mapping):
+                            rows.append(
+                                [
+                                    str(dimension),
+                                    "(other)",
+                                    str(other.get("count", 0)),
+                                    str(other.get("pct", 0.0)),
+                                ]
+                            )
+                text = _table(["DIMENSION", "VALUE", "COUNT", "PCT"], rows)
+            if getattr(args, "out", None):
+                Path(args.out).expanduser().write_text(text + "\n", encoding="utf-8")
+                print(f"wrote {args.out}", file=sys.stderr)
+            else:
+                print(text)
+            return 0
         counts = matrix.screen_summary(papers)
         if args.format == "json":
-            print(json.dumps(counts, indent=2))
+            text = json.dumps(counts, indent=2)
+        elif args.format == "markdown":
+            text = "| label | count |\n| --- | --- |\n" + "\n".join(
+                f"| {label} | {count} |" for label, count in counts.items()
+            )
         else:
-            print(_table(["LABEL", "COUNT"], [[k, str(v)] for k, v in counts.items()]))
+            text = _table(
+                ["LABEL", "COUNT"], [[k, str(v)] for k, v in counts.items()]
+            )
+        if getattr(args, "out", None):
+            Path(args.out).expanduser().write_text(text + "\n", encoding="utf-8")
+            print(f"wrote {args.out}", file=sys.stderr)
+        else:
+            print(text)
         return 0
 
     # Rendered first: --require-screening raises here, before anything is
@@ -781,6 +918,40 @@ def cmd_matrix(args: argparse.Namespace, settings: Settings) -> int:
             )
             if args.format == "markdown"
             else matrix.render_matrix_csv(papers, columns, require_screening=require)
+        )
+    elif getattr(args, "style", "cross-tab") == "themes":
+        theme_flags = list(getattr(args, "theme", None) or ())
+        themes_file = getattr(args, "themes_file", None)
+        if theme_flags and themes_file:
+            raise ConfigurationError("give --theme or --themes-file, not both")
+        explicit_themes = None
+        if theme_flags:
+            explicit_themes = [themes_mod.parse_theme_flag(v) for v in theme_flags]
+        elif themes_file:
+            explicit_themes = list(themes_mod.load_themes_file(themes_file))
+        raw_labels = getattr(args, "labels", None)
+        if getattr(args, "all", False) and raw_labels:
+            raise ConfigurationError("give --labels or --all, not both")
+        if getattr(args, "all", False):
+            labels: list[str] | None = list(TRIAGE_LABELS)
+        elif raw_labels:
+            labels = [part.strip() for part in raw_labels.split(",") if part.strip()]
+        else:
+            labels = None
+        result = themes_mod.themed_synthesis(
+            papers,
+            explicit_themes,
+            labels=labels,
+            min_theme_papers=getattr(args, "min_theme_papers", 2),
+            top_themes=getattr(args, "top_themes", 12),
+            require_screening=require,
+        )
+        for warning in result.warnings:
+            print(f"note: {warning}", file=sys.stderr)
+        text = (
+            themes_mod.render_themed_markdown(result)
+            if args.format == "markdown"
+            else themes_mod.render_themed_csv(result)
         )
     else:
         dimension = getattr(args, "dimension", "year")
@@ -841,6 +1012,262 @@ def cmd_summary(args: argparse.Namespace, settings: Settings) -> int:
     """Screening counts per triage label (see :func:`cmd_matrix`)."""
     args.kind = "summary"
     return cmd_matrix(args, settings)
+
+
+def cmd_cite(args: argparse.Namespace, settings: Settings) -> int:
+    """Emit in-text Harvard citations keyed by id/cite key for a set."""
+    if getattr(args, "style", "harvard") != "harvard":
+        raise ConfigurationError("cite currently supports --style harvard only")
+    papers = _matrix_input(args, settings)
+    entries = bib.harvard_citation_entries(papers)
+    if args.format == "json":
+        text = json.dumps(
+            {
+                "entries": entries,
+                "map": {entry["key"]: entry["citation"] for entry in entries},
+                "cite_map": {
+                    entry["cite_key"]: entry["citation"] for entry in entries
+                },
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    elif args.format == "markdown":
+        lines = ["| key | cite_key | citation |", "| --- | --- | --- |"]
+        for entry in entries:
+            lines.append(
+                "| "
+                + " | ".join(
+                    str(value).replace("|", "\\|")
+                    for value in (entry["key"], entry["cite_key"], entry["citation"])
+                )
+                + " |"
+            )
+        text = "\n".join(lines)
+    elif args.format == "text":
+        text = "\n".join(
+            f"{entry['key']}\t{entry['citation']}" for entry in entries
+        )
+    else:
+        text = _table(
+            ["KEY", "CITE_KEY", "CITATION"],
+            [
+                [entry["key"], entry["cite_key"], entry["citation"]]
+                for entry in entries
+            ],
+        )
+    if args.out:
+        Path(args.out).expanduser().write_text(text + "\n", encoding="utf-8")
+        print(f"wrote {args.out} ({len(entries)} citations)", file=sys.stderr)
+    else:
+        print(text)
+    return 0
+
+
+def cmd_handoff(args: argparse.Namespace, settings: Settings) -> int:
+    """Write a versioned research bundle for a paper-writing tool."""
+    raw_labels = getattr(args, "labels", "core,general") or "core,general"
+    labels = tuple(item.strip() for item in raw_labels.split(",") if item.strip())
+    receipt = build_handoff(
+        args.source,
+        args.out,
+        settings=settings,
+        labels=labels,
+        require_screening=getattr(args, "require_screening", True),
+        include_prisma=getattr(args, "include_prisma", True),
+        include_outline=getattr(args, "outline", None),
+        force=getattr(args, "force", False),
+    )
+    if getattr(args, "format", "json") == "json":
+        print(json.dumps(receipt, indent=2, ensure_ascii=False))
+        return 0
+
+    counts = receipt["counts"]
+    print(f"handoff: {receipt['out_dir']}")
+    print(f"included: {counts['included']} of {counts['records']} records")
+    print(
+        "screening: "
+        + ("ready" if receipt["screening"]["ready"] else "incomplete")
+    )
+    for name, path in receipt["files"].items():
+        print(f"  {name}: {path}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
+    """Resolve and verify references from identifiers or a .bib/.json file."""
+    references: list[verify.Reference] = []
+    if args.from_file:
+        references.extend(verify.load_references(args.from_file))
+    references.extend(
+        verify.reference_from_identifier(value)
+        for value in (getattr(args, "identifiers", None) or ())
+    )
+    if not references:
+        raise ConfigurationError(
+            "give identifiers or --from-file FILE (.bib, .json, .jsonl)"
+        )
+    report = verify.verify_references(
+        references,
+        settings=settings,
+        sources=getattr(args, "sources", None),
+    )
+    if args.format == "json":
+        text = json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
+    elif args.format == "markdown":
+        lines = [
+            "| key | status | title | detail |",
+            "| --- | --- | --- | --- |",
+        ]
+        for outcome in report.results:
+            detail = "; ".join(
+                f"{m.field}: expected {m.expected!r}, found {m.found!r}"
+                for m in outcome.mismatches
+            ) or outcome.error
+            if not detail and outcome.paper is not None:
+                detail = outcome.paper.primary_id() or outcome.paper.title
+            lines.append(
+                "| "
+                + " | ".join(
+                    value.replace("|", "\\|")
+                    for value in (
+                        outcome.reference.key
+                        or outcome.reference.primary_id()
+                        or outcome.reference.title,
+                        outcome.status,
+                        outcome.reference.title or outcome.paper.title
+                        if outcome.paper
+                        else outcome.reference.title,
+                        detail,
+                    )
+                )
+                + " |"
+            )
+        text = "\n".join(lines) + "\n"
+    else:
+        rows: list[list[str]] = []
+        for outcome in report.results:
+            detail = "; ".join(
+                f"{m.field}: expected {m.expected!r}, found {m.found!r}"
+                for m in outcome.mismatches
+            ) or outcome.error
+            if not detail and outcome.paper is not None:
+                detail = outcome.paper.primary_id() or outcome.paper.title
+            rows.append(
+                [
+                    outcome.reference.key
+                    or outcome.reference.primary_id()
+                    or outcome.reference.title,
+                    outcome.status,
+                    outcome.reference.title or "(untitled)",
+                    detail,
+                ]
+            )
+        text = _table(["KEY", "STATUS", "TITLE", "DETAIL"], rows)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        print(f"wrote {args.out} ({len(report.results)} references)", file=sys.stderr)
+    else:
+        print(text)
+    summary = report.summary
+    print(
+        "verified: "
+        + ", ".join(
+            f"{status}={count}"
+            for status, count in summary.items()
+            if count
+        ),
+        file=sys.stderr,
+    )
+    fail_on = getattr(args, "fail_on", "none")
+    if fail_on == "mismatch" and any(
+        outcome.status == "metadata-mismatch" for outcome in report.results
+    ):
+        return 1
+    if fail_on == "unverified" and any(
+        outcome.status != "verified" for outcome in report.results
+    ):
+        return 1
+    return 0
+
+
+def cmd_vocabulary(args: argparse.Namespace, settings: Settings) -> int:
+    """Mine next-round keyword candidates from the selected (core) papers."""
+    papers = _matrix_input(args, settings)
+    wanted_labels = tuple(getattr(args, "labels", None) or ())
+    if not getattr(args, "all", False):
+        selected_labels = wanted_labels or ("core",)
+        for label in selected_labels:
+            if label not in TRIAGE_LABELS:
+                raise ConfigurationError(
+                    f"unknown label {label!r}; expected one of "
+                    f"{', '.join(TRIAGE_LABELS)}"
+                )
+        wanted = set(selected_labels)
+        papers = [p for p in papers if p.triage_label() in wanted]
+
+    reference_papers: list[Paper] = []
+    if getattr(args, "references", False) and papers:
+        for paper in papers:
+            try:
+                result = citation.references(
+                    paper,
+                    sources=getattr(args, "sources", None),
+                    limit=getattr(args, "max", None),
+                    settings=settings,
+                )
+            except ResearcherError as exc:
+                print(
+                    f"{paper.primary_id() or paper.title}: {type(exc).__name__}: "
+                    f"{_line(exc)}",
+                    file=sys.stderr,
+                )
+                continue
+            reference_papers.extend(result.papers)
+            for name, error in result.errors.items():
+                print(
+                    f"{paper.primary_id() or paper.title} references/{name}: "
+                    f"{type(error).__name__}: {_line(error)}",
+                    file=sys.stderr,
+                )
+
+    report = vocabulary.mine_vocabulary(
+        papers,
+        getattr(args, "query", None) or "",
+        references=reference_papers,
+        top=getattr(args, "top", vocabulary.DEFAULT_TOP_TERMS),
+    )
+    if args.format == "json":
+        text = json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
+    elif args.format == "markdown":
+        text = report.to_markdown()
+    else:
+        text = _table(
+            ["TERM", "COUNT", "PAPERS", "TITLE", "SCORE", "IN_QUERY"],
+            [
+                [
+                    term.term,
+                    str(term.count),
+                    str(term.papers),
+                    str(term.title_count),
+                    f"{term.score:.4f}",
+                    "yes" if term.in_query else "no",
+                ]
+                for term in report.terms
+            ],
+        )
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        print(
+            f"wrote {args.out} ({len(report.terms)} terms from "
+            f"{report.papers} paper(s))",
+            file=sys.stderr,
+        )
+    else:
+        print(text)
+    return 0
 
 
 def _matrix_input(args: argparse.Namespace, settings: Settings) -> list[Paper]:
@@ -1158,19 +1585,6 @@ def cmd_prisma(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def cmd_handoff(args: argparse.Namespace, settings: Settings) -> int:
-    """Write a versioned research bundle for a paper-writing tool."""
-    raw_labels = getattr(args, "labels", "core,general") or "core,general"
-    labels = tuple(item.strip() for item in raw_labels.split(",") if item.strip())
-    receipt = build_handoff(
-        args.source,
-        args.out,
-        settings=settings,
-        labels=labels,
-        require_screening=getattr(args, "require_screening", True),
-        include_prisma=getattr(args, "include_prisma", True),
-        force=getattr(args, "force", False),
-    )
     if getattr(args, "format", "json") == "json":
         print(json.dumps(receipt, indent=2, ensure_ascii=False))
         return 0
@@ -1254,6 +1668,27 @@ def cmd_workspace(args: argparse.Namespace, settings: Settings) -> int:
             f"wrote {target} ({len(workspace.papers)} records)",
             file=sys.stderr,
         )
+        return 0
+
+    if action == "saturation":
+        from ..saturation import render_saturation_markdown
+
+        workspace = Workspace(args.path, settings=settings, create=False)
+        if not workspace.exists():
+            raise ConfigurationError(f"{workspace.path}: not a workspace")
+        report = workspace.round_report(
+            new_ratio_threshold=args.threshold
+        )
+        if args.format == "json":
+            text = json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        else:
+            text = render_saturation_markdown(report)
+        if args.out:
+            with open(args.out, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            print(f"wrote {args.out}", file=sys.stderr)
+        else:
+            print(text, end="" if text.endswith("\n") else "\n")
         return 0
 
     if action == "import":
@@ -1376,6 +1811,9 @@ def cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
     if not targets:
         raise ConfigurationError("no readable PDFs among the given paths")
 
+    if getattr(args, "template", False):
+        return _extract_templates(args, settings, targets, extract)
+
     captured: list[dict[str, Any]] = []
     failures = 0
     for path in targets:
@@ -1409,6 +1847,85 @@ def cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
             print(f"wrote {args.out}", file=sys.stderr)
         else:
             print(payload)
+    return 1 if failures else 0
+
+
+def _notes_paper(args: argparse.Namespace, targets: list[str]) -> Paper | None:
+    """Resolve the optional ``--from-file``/``--id`` metadata record."""
+    from_file = getattr(args, "from_file", None)
+    paper_id = getattr(args, "paper_id", None)
+    if not from_file:
+        if paper_id:
+            raise ConfigurationError("--id needs --from-file FILE")
+        return None
+    papers = _load_result_file(from_file)
+    if not papers:
+        raise ConfigurationError(f"{from_file} contains no records")
+    if paper_id:
+        needle = paper_id.strip().casefold()
+        for paper in papers:
+            values = [
+                paper.doi,
+                paper.arxiv_id,
+                paper.pmid,
+                paper.pmcid,
+                paper.isbn,
+                paper.primary_id(),
+                paper.title,
+            ]
+            for version in paper.versions:
+                values.extend((version.doi, version.arxiv_id, version.pmid))
+            if any(str(v or "").strip().casefold() == needle for v in values):
+                return paper
+        raise ConfigurationError(
+            f"no record matching {paper_id!r} in {from_file}"
+        )
+    if len(papers) == 1:
+        return papers[0]
+    raise ConfigurationError(
+        f"--from-file {from_file} has {len(papers)} records; pass --id ID"
+    )
+
+
+def _extract_templates(
+    args: argparse.Namespace, settings: Settings, targets: list[str], extract_mod: Any
+) -> int:
+    from ..notes import render_extraction_template
+
+    if getattr(args, "out", None) and len(targets) > 1:
+        raise ConfigurationError(
+            "--out names one file; omit it or use a single PDF with --template"
+        )
+    paper = _notes_paper(args, targets)
+    failures = 0
+    for path in targets:
+        try:
+            quotes = None
+            if getattr(args, "quotes", False) or getattr(args, "terms", ""):
+                quotes = extract_mod.find_quotes(
+                    path,
+                    terms=getattr(args, "terms", ""),
+                    pages=getattr(args, "pages", None),
+                    window=getattr(args, "window", 240),
+                    limit=getattr(args, "limit", 10),
+                )
+            target = (
+                Path(args.out)
+                if getattr(args, "out", None)
+                else Path(path).with_suffix(".notes.md")
+            )
+            if target.exists() and not getattr(args, "force", False):
+                raise ConfigurationError(
+                    f"{target} already exists; pass --force to overwrite"
+                )
+            text = render_extraction_template(path, paper=paper, quotes=quotes)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+            quote_note = f", {len(quotes)} quote(s)" if quotes else ""
+            print(f"{path}: wrote {target}{quote_note}", file=sys.stderr)
+        except ResearcherError as exc:
+            failures += 1
+            print(f"{path}: {type(exc).__name__}: {_line(exc)}", file=sys.stderr)
     return 1 if failures else 0
 
 

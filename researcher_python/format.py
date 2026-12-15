@@ -32,6 +32,7 @@ from typing import Any, TextIO
 
 from .errors import ExportError
 from .export import _atomic_text, _label
+from .ids import normalize_title
 from .models import Author, Paper
 
 __all__ = [
@@ -42,6 +43,7 @@ __all__ = [
     "csl_item",
     "harvard_author_sort_key",
     "harvard_citation",
+    "harvard_citation_entries",
     "harvard_citation_map",
     "harvard_entry",
     "render_bibtex",
@@ -719,17 +721,84 @@ def harvard_citation(paper: Paper) -> str:
     return f"({names[0]} et al., {year})"
 
 
+def _suffix_letter(index: int) -> str:
+    """``0 -> a, 1 -> b, ... 25 -> z, 26 -> aa`` for same-year disambiguation."""
+    letters = ""
+    value = index
+    while True:
+        letters = chr(ord("a") + value % 26) + letters
+        value = value // 26 - 1
+        if value < 0:
+            return letters
+
+
+def _disambiguated_citations(papers: list[Paper]) -> dict[int, str]:
+    bases = {id(paper): harvard_citation(paper) for paper in papers}
+    groups: dict[str, list[Paper]] = {}
+    for paper in papers:
+        groups.setdefault(bases[id(paper)], []).append(paper)
+    assigned: dict[int, str] = {}
+    for base, group in groups.items():
+        if len(group) == 1:
+            assigned[id(group[0])] = base
+            continue
+        ordered = sorted(
+            group,
+            key=lambda p: (
+                normalize_title(p.title),
+                p.year if p.year is not None else 0,
+                p.primary_id() or p.title_key(),
+                p.title_key(),
+            ),
+        )
+        for index, paper in enumerate(ordered):
+            letter = _suffix_letter(index)
+            citation = base[:-1] + letter + ")" if base.endswith(")") else base + letter
+            assigned[id(paper)] = citation
+    return assigned
+
+
+def harvard_citation_entries(papers: Iterable[Paper]) -> list[dict[str, Any]]:
+    """In-text citation rows with both stable id and unique BibTeX cite key.
+
+    Same-author/same-year works get deterministic ``2020a``/``2020b`` suffixes
+    ordered by folded title then identifier, matching Cite Them Right's
+    disambiguation rule.  ``cite_key`` comes from the same
+    :func:`bibtex_pairs` pass as the bibliography, so a draft can reference
+    either an id or a citation key.
+    """
+    items = list(papers)
+    citations = _disambiguated_citations(items)
+    cite_keys = {id(paper): key for paper, key, _entry in bibtex_pairs(items)}
+    entries: list[dict[str, Any]] = []
+    for paper in items:
+        key = paper.primary_id() or bibtex_key(paper)
+        entries.append(
+            {
+                "key": key,
+                "cite_key": cite_keys[id(paper)],
+                "citation": citations[id(paper)],
+                "title": paper.title,
+                "year": paper.year,
+            }
+        )
+    return entries
+
+
 def harvard_citation_map(papers: Iterable[Paper]) -> dict[str, str]:
     """``{stable id -> "(Author, Year)"}`` for every record.
 
     Keyed on :meth:`Paper.primary_id` when there is one, else the
     :func:`bibtex_key`, so a matrix or a draft can hold ids and resolve the
-    human-facing form later without re-searching.
+    human-facing form later without re-searching.  Uses the same deterministic
+    same-year suffixing as :func:`harvard_citation_entries`.
     """
+    items = list(papers)
+    citations = _disambiguated_citations(items)
     out: dict[str, str] = {}
-    for paper in papers:
+    for paper in items:
         key = paper.primary_id() or bibtex_key(paper)
-        out[key] = harvard_citation(paper)
+        out[key] = citations[id(paper)]
     return out
 
 

@@ -514,6 +514,10 @@ class CrossrefSource(Source):
         else:
             extra["query"] = text
         if filters is not None:
+            if filters.venue:
+                extra["query_container_title"] = filters.venue
+            if filters.author:
+                extra["query_author"] = filters.author
             filter_parts: dict[str, Any] = {}
             if filters.year_from is not None:
                 filter_parts["from-pub-date"] = f"{filters.year_from}-01-01"

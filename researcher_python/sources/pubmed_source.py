@@ -294,6 +294,8 @@ class PubMedSource(Source):
         references=True,
         citations=True,
         pdf=False,
+        # PubMed's query language supports AND/OR and quoted phrases.
+        boolean_query=True,
     )
 
     def __init__(self, settings: Settings | None = None, **_: object) -> None:
@@ -425,6 +427,12 @@ class PubMedSource(Source):
         term = text
         if filters is not None and filters.field != "any":
             term = f"{text}[{'ti' if filters.field == 'title' else 'ab'}]"
+        if filters is not None and filters.venue:
+            venue = filters.venue.replace('"', " ")
+            term = f'({term}) AND "{venue}"[jour]'
+        if filters is not None and filters.author:
+            author = filters.author.replace('"', " ")
+            term = f'({term}) AND "{author}"[au]'
         if filters is not None and (filters.year_from or filters.year_to):
             low = f"{filters.year_from:04d}" if filters.year_from else "1800"
             high = f"{filters.year_to:04d}" if filters.year_to else "3000"

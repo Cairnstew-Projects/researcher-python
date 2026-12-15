@@ -275,6 +275,7 @@ def score_papers(
     query: str,
     fields: Sequence[str] | None = None,
     *,
+    terms: Sequence[str] | None = None,
     field_weights: Mapping[str, float] | None = None,
     phrase_bonus: float | None = None,
     coverage_weight: float = 0.75,
@@ -296,12 +297,14 @@ def score_papers(
     through, so a title-scoped search still ranks informatively.  The keyword
     overrides are forwarded unchanged to :func:`score_paper`.
     """
-    terms = query_terms(query)
+    resolved_terms = (
+        list(terms) if terms is not None else query_terms(query)
+    )
     items = list(papers)
     for paper in items:
         paper.relevance = score_paper(
             paper,
-            terms,
+            resolved_terms,
             fields,
             field_weights=field_weights,
             phrase_bonus=phrase_bonus,

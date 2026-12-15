@@ -58,6 +58,12 @@ from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, SourceError, WorkspaceError
 from .models import TRIAGE_LABELS, MergeOutcome, Paper, merge_sets
 from .prisma import prisma_report
+from .query import QueryPlan
+from .saturation import (
+    DEFAULT_NEW_RATIO_THRESHOLD,
+    SaturationReport,
+    saturation_report,
+)
 from .screening import (
     LabelUpdate,
     PrescreenCriteria,
@@ -250,14 +256,24 @@ class SearchParams:
 
     query: str
     sources: tuple[str, ...] = ()
+    #: The declarative :class:`~researcher_python.query.QueryPlan` when one was
+    #: used (JSON-able dict), else ``None``.  The compiled ``query`` is kept
+    #: alongside it so old readers and the Markdown log still work.
+    query_plan: dict[str, Any] | None = None
     max_results: int | None = None
     sort: str = "relevance"
     field: str = "any"
     year_from: int | None = None
     year_to: int | None = None
+    venue: str = ""
+    author: str = ""
     min_score: float | None = None
     top_ratio: float | None = None
     min_citations: int | None = None
+    min_citations_per_year: float | None = None
+    #: Resolved reference year for age-adjusted sorting/filtering (None if
+    #: neither was requested).
+    as_of: int | None = None
     #: Effective work-type policy, resolved before the search runs so the
     #: provenance row describes what was actually applied.
     types: tuple[str, ...] = ()
@@ -269,15 +285,20 @@ class SearchParams:
     def to_dict(self) -> dict[str, Any]:
         return {
             "query": self.query,
+            "query_plan": dict(self.query_plan) if self.query_plan else None,
             "sources": list(self.sources),
             "max_results": self.max_results,
             "sort": self.sort,
             "field": self.field,
             "year_from": self.year_from,
             "year_to": self.year_to,
+            "venue": self.venue,
+            "author": self.author,
             "min_score": self.min_score,
             "top_ratio": self.top_ratio,
             "min_citations": self.min_citations,
+            "min_citations_per_year": self.min_citations_per_year,
+            "as_of": self.as_of,
             "types": list(self.types),
             "exclude_types": list(self.exclude_types),
             "enrich": self.enrich,
@@ -292,17 +313,23 @@ class SearchParams:
             sources = (raw_sources,)
         else:
             sources = tuple(str(s) for s in raw_sources)
+        raw_plan = data.get("query_plan")
         return cls(
             query=_text(data.get("query", "")),
+            query_plan=dict(raw_plan) if isinstance(raw_plan, Mapping) else None,
             sources=sources,
             max_results=_as_int(data.get("max_results")),
             sort=str(data.get("sort") or "relevance"),
             field=str(data.get("field") or "any"),
             year_from=_as_int(data.get("year_from")),
             year_to=_as_int(data.get("year_to")),
+            venue=_text(data.get("venue", "")),
+            author=_text(data.get("author", "")),
             min_score=_as_float(data.get("min_score")),
             top_ratio=_as_float(data.get("top_ratio")),
             min_citations=_as_int(data.get("min_citations")),
+            min_citations_per_year=_as_float(data.get("min_citations_per_year")),
+            as_of=_as_int(data.get("as_of")),
             types=tuple(str(x) for x in (data.get("types") or ())),
             exclude_types=tuple(str(x) for x in (data.get("exclude_types") or ())),
             enrich=(
@@ -1049,7 +1076,7 @@ class Workspace:
 
     def search(
         self,
-        query: str,
+        query: str | QueryPlan,
         *,
         sources: str | list[str] | tuple[str, ...] | None = None,
         max_results: int | None = None,
@@ -1060,7 +1087,11 @@ class Workspace:
         field: str | None = None,
         year_from: int | None = None,
         year_to: int | None = None,
+        venue: str | None = None,
+        author: str | None = None,
         min_citations: int | None = None,
+        min_citations_per_year: float | None = None,
+        as_of: int | None = None,
         work_types: Sequence[str] | str | None = None,
         exclude_types: Sequence[str] | str | None = None,
         enrich: bool | None = None,
@@ -1082,7 +1113,11 @@ class Workspace:
             field=field,
             year_from=year_from,
             year_to=year_to,
+            venue=venue,
+            author=author,
             min_citations=min_citations,
+            min_citations_per_year=min_citations_per_year,
+            as_of=as_of,
             work_types=work_types,
             exclude_types=exclude_types,
             enrich=enrich,
@@ -1093,11 +1128,15 @@ class Workspace:
             field_name = getattr(filters, "field", "any") or "any"
             filter_from = getattr(filters, "year_from", None)
             filter_to = getattr(filters, "year_to", None)
+            filter_venue = str(getattr(filters, "venue", "") or "")
+            filter_author = str(getattr(filters, "author", "") or "")
             filter_types = tuple(getattr(filters, "types", ()) or ())
             filter_excludes = tuple(getattr(filters, "exclude_types", ()) or ())
         else:
             field_name = field or "any"
             filter_from, filter_to = year_from, year_to
+            filter_venue = str(venue or "")
+            filter_author = str(author or "")
             from .work_types import DEFAULT_SEARCH_EXCLUDE_TYPES, resolve_types
 
             filter_types = resolve_types(work_types or ())
@@ -1115,8 +1154,10 @@ class Workspace:
         else:
             requested = tuple(sources)
 
+        plan = query if isinstance(query, QueryPlan) else None
         params = SearchParams(
-            query=query,
+            query=plan.query if plan is not None else str(query),
+            query_plan=plan.to_dict() if plan is not None else None,
             sources=requested,
             max_results=(
                 max_results if max_results is not None else settings.max_results
@@ -1125,9 +1166,13 @@ class Workspace:
             field=field_name,
             year_from=filter_from,
             year_to=filter_to,
+            venue=filter_venue,
+            author=filter_author,
             min_score=min_score,
             top_ratio=top_ratio,
             min_citations=min_citations,
+            min_citations_per_year=min_citations_per_year,
+            as_of=result.as_of if result.as_of is not None else as_of,
             types=filter_types,
             exclude_types=filter_excludes,
             enrich=enrich,
@@ -1289,6 +1334,7 @@ class Workspace:
                 "total": len(outcome.papers),
                 "dropped": result.dropped,
                 "terms": list(result.terms),
+                "variants": list(result.variants),
             },
             "by_source": dict(result.by_source),
             "errors": {
@@ -1660,6 +1706,41 @@ class Workspace:
             provenance=self.meta.get("provenance") or {},
         )
 
+    def round_report(
+        self,
+        *,
+        new_ratio_threshold: float = DEFAULT_NEW_RATIO_THRESHOLD,
+        vocabulary_top: int = 10,
+    ) -> SaturationReport:
+        """Round deltas and a saturation signal, read-only.
+
+        Uses ``rounds/round-N/results.json`` snapshots when present (the exact
+        per-round id sets) and falls back to the log rows when a round was not
+        snapshotted, reporting that gap as a warning.
+        """
+        self.load()
+        snapshots: dict[int, list[Paper]] = {}
+        rounds_dir = self.path / "rounds"
+        if rounds_dir.is_dir():
+            for child in sorted(rounds_dir.iterdir()):
+                match = re.match(r"round-(\d+)$", child.name)
+                if not match:
+                    continue
+                results = child / RESULTS_FILE
+                if not results.is_file():
+                    continue
+                try:
+                    papers, _meta = _load_any_results(results)
+                except WorkspaceError:
+                    continue
+                snapshots[int(match.group(1))] = papers
+        return saturation_report(
+            self.log_entries(),
+            snapshots,
+            new_ratio_threshold=new_ratio_threshold,
+            vocabulary_top=vocabulary_top,
+        )
+
     def status(self) -> dict[str, Any]:
         """A JSON-able status card — paths, counts, round and provenance."""
         files = {
@@ -1742,6 +1823,7 @@ def log_entry_for(
             "dropped_types": result.dropped_types,
             "dropped_type_counts": dict(result.dropped_type_counts),
             "terms": list(result.terms),
+            "variants": list(result.variants),
         },
         "by_source": dict(result.by_source),
         "errors": {

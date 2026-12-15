@@ -36,6 +36,7 @@ from ..sources.base import SEARCH_FIELDS
 from .commands import (
     cmd_bibliography,
     cmd_citations,
+    cmd_cite,
     cmd_download,
     cmd_extract,
     cmd_get,
@@ -52,6 +53,8 @@ from .commands import (
     cmd_sources,
     cmd_synthesis,
     cmd_summary,
+    cmd_verify,
+    cmd_vocabulary,
     cmd_web_search,
     cmd_workspace,
 )
@@ -98,7 +101,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     search = sub.add_parser("search", help="search sources and print merged results")
-    search.add_argument("query", help="free-text query")
+    search.add_argument(
+        "query",
+        nargs="?",
+        default=None,
+        help="free-text query (or use --concept / --query-file)",
+    )
+    search.add_argument(
+        "--concept",
+        action="append",
+        dest="concepts",
+        default=None,
+        metavar="A|B|C",
+        help="one concept and its alternative terms, repeatable: "
+        "'agentic AI|autonomous agents'; concepts are ANDed, terms ORed",
+    )
+    search.add_argument(
+        "--query-file",
+        dest="query_file",
+        default=None,
+        metavar="FILE",
+        help="JSON concept-group query plan "
+        "({\"label\": ..., \"concepts\": [[term, ...], ...]})",
+    )
     search.add_argument(
         "--source",
         action="append",
@@ -129,6 +154,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="only works published in YEAR or earlier")
     search.add_argument("--field", choices=SEARCH_FIELDS, default="any",
                         help="restrict matching to a field (default: any)")
+    search.add_argument("--venue", default="", metavar="TEXT",
+                        help="scope to a journal/venue name (folded substring; "
+                        "unknown venues are kept)")
+    search.add_argument("--author", default="", metavar="TEXT",
+                        help="scope to an author name (folded substring; "
+                        "records with no author list are kept)")
     search.add_argument("--type", "--types", dest="work_types", action="append",
                         metavar="TYPE",
                         help="only these work types (repeatable or comma-separated; "
@@ -155,6 +186,14 @@ def build_parser() -> argparse.ArgumentParser:
                         metavar="N", help="drop records with fewer than N citations "
                         "(unknown counts are kept); a crude standing proxy — see the "
                         "matrix's citations_per_year column for the age-normalised view")
+    search.add_argument("--min-citations-per-year", dest="min_citations_per_year",
+                        type=float, default=None, metavar="F",
+                        help="drop records whose citations / age^0.9 is below F "
+                        "(unknown counts/years are kept)")
+    search.add_argument("--as-of", dest="as_of", type=int, default=None,
+                        metavar="YEAR", help="reference year for --sort age-adjusted "
+                        "and --min-citations-per-year (default: current year; "
+                        "recorded in the workspace log)")
     search.add_argument("--top-ratio", dest="top_ratio", type=float, default=None,
                         metavar="R", help="keep records scoring at least R x the "
                         "best score (0.0<R<=1.0); scale-free, so unlike --min-score "
@@ -349,6 +388,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="omit prisma.md (a result-file source has no log anyway)",
     )
+    handoff_parser.add_argument(
+        "--outline",
+        choices=("literature-review", "proposal", "both"),
+        default=None,
+        help="also write outline.md (or outline-<kind>.md for both) from the "
+        "research-methods report structure",
+    )
     handoff_parser.add_argument("--force", action="store_true", help="overwrite an existing bundle")
     handoff_parser.add_argument(
         "--format", choices=("json", "text"), default="json", help="receipt format"
@@ -356,7 +402,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_citation_parsers(sub)
     _add_bibliography_parser(sub)
+    _add_cite_parser(sub)
     _add_matrix_parsers(sub)
+    _add_verify_parser(sub)
+    _add_vocabulary_parser(sub)
     _add_web_search_parser(sub)
     _add_extract_parser(sub)
     _add_workspace_parser(sub)
@@ -448,6 +497,27 @@ def _add_bibliography_parser(sub) -> None:
     )
 
 
+def _add_cite_parser(sub) -> None:
+    parser = sub.add_parser(
+        "cite", help="in-text Harvard citations keyed by id or cite key"
+    )
+    parser.add_argument("identifiers", nargs="*", metavar="IDENTIFIER")
+    parser.add_argument("--query", default=None, metavar="TEXT")
+    parser.add_argument("--from-file", dest="from_file", metavar="FILE", default=None)
+    parser.add_argument("--source", action="append", dest="sources", metavar="NAME",
+                        default=None)
+    parser.add_argument("--get-source", dest="get_source", metavar="NAME", default=None)
+    parser.add_argument("--max", type=int, default=None, metavar="N")
+    parser.add_argument("--style", choices=("harvard",), default="harvard")
+    parser.add_argument(
+        "--format",
+        choices=("table", "json", "markdown", "text"),
+        default="table",
+    )
+    parser.add_argument("--out", metavar="FILE", default=None)
+    _add_workspace_flag(parser, "cite the canonical set in DIR instead of --from-file")
+
+
 def _add_matrix_parsers(sub) -> None:
     for name, help_text in (
         ("matrix", "Literature Matrix: one row per paper"),
@@ -478,6 +548,55 @@ def _add_matrix_parsers(sub) -> None:
             parser.add_argument("--dimension", default="year",
                                 choices=("label", "year", "type", "venue", "open_access"),
                                 help="what to cross-tab (default: year)")
+            parser.add_argument(
+                "--style",
+                choices=("cross-tab", "themes"),
+                default="cross-tab",
+                help="cross-tab dimension counts (default) or a theme x source "
+                "matrix with a synthesis column",
+            )
+            parser.add_argument(
+                "--theme",
+                action="append",
+                dest="theme",
+                metavar="NAME=TERM1,TERM2",
+                default=None,
+                help="explicit theme row (repeatable) for --style themes",
+            )
+            parser.add_argument(
+                "--themes-file",
+                dest="themes_file",
+                metavar="FILE",
+                default=None,
+                help="JSON themes list/mapping for --style themes",
+            )
+            parser.add_argument(
+                "--min-theme-papers",
+                dest="min_theme_papers",
+                type=int,
+                default=2,
+                metavar="N",
+                help="only derive keyword themes present in N+ papers (default: 2)",
+            )
+            parser.add_argument(
+                "--top-themes",
+                dest="top_themes",
+                type=int,
+                default=12,
+                metavar="N",
+                help="maximum derived themes (default: 12)",
+            )
+            parser.add_argument(
+                "--labels",
+                default=None,
+                metavar="LABELS",
+                help="comma-separated labels to include (default: core,general)",
+            )
+            parser.add_argument(
+                "--all",
+                action="store_true",
+                help="include every record regardless of label (with --style themes)",
+            )
 
     summary = sub.add_parser("summary", help="screening counts per triage label")
     summary.add_argument("identifiers", nargs="*", metavar="IDENTIFIER")
@@ -487,10 +606,104 @@ def _add_matrix_parsers(sub) -> None:
                          default=None)
     summary.add_argument("--get-source", dest="get_source", metavar="NAME", default=None)
     summary.add_argument("--max", type=int, default=None, metavar="N")
-    summary.add_argument("--format", choices=("table", "json"), default="table")
+    summary.add_argument(
+        "--by",
+        default=None,
+        metavar="DIMS",
+        help="comma-separated composition dimensions: category,type,venue,year,"
+        "access,label (default without --by: screening counts only)",
+    )
+    summary.add_argument(
+        "--top",
+        type=int,
+        default=10,
+        metavar="N",
+        help="maximum buckets per capped dimension (venue/type; default: 10)",
+    )
+    summary.add_argument("--format", choices=("table", "json", "markdown"), default="table")
     summary.add_argument("--out", metavar="FILE", default=None)
     _add_workspace_flag(
         summary, "summarise the canonical set in DIR instead of --from-file"
+    )
+
+
+def _add_verify_parser(sub) -> None:
+    parser = sub.add_parser(
+        "verify",
+        help="resolve and verify references from identifiers or a .bib/.json file",
+    )
+    parser.add_argument("identifiers", nargs="*", metavar="IDENTIFIER",
+                        help="DOI, arXiv id, PMID, ISBN or title")
+    parser.add_argument(
+        "--from-file",
+        dest="from_file",
+        metavar="FILE",
+        default=None,
+        help="verify a BibTeX (.bib) or saved result file (.json/.jsonl)",
+    )
+    parser.add_argument(
+        "--source",
+        action="append",
+        dest="sources",
+        metavar="NAME",
+        default=None,
+        help="restrict title lookups to these sources (repeatable)",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("table", "json", "markdown"),
+        default="table",
+    )
+    parser.add_argument(
+        "--fail-on",
+        dest="fail_on",
+        choices=("none", "mismatch", "unverified"),
+        default="none",
+        help="exit 1 when any reference mismatches or cannot be verified",
+    )
+    parser.add_argument("--out", metavar="FILE", default=None)
+
+
+def _add_vocabulary_parser(sub) -> None:
+    parser = sub.add_parser(
+        "vocabulary",
+        help="mine candidate next-round keywords from the core (or selected) set",
+    )
+    parser.add_argument("identifiers", nargs="*", metavar="IDENTIFIER")
+    parser.add_argument("--query", default=None, metavar="TEXT")
+    parser.add_argument("--from-file", dest="from_file", metavar="FILE", default=None)
+    parser.add_argument("--source", action="append", dest="sources", metavar="NAME",
+                        default=None)
+    parser.add_argument("--get-source", dest="get_source", metavar="NAME", default=None)
+    parser.add_argument("--max", type=int, default=None, metavar="N")
+    parser.add_argument(
+        "--label",
+        action="append",
+        dest="labels",
+        metavar="LABEL",
+        default=None,
+        help="include only these screening labels (repeatable; default: core)",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="include every record regardless of label",
+    )
+    parser.add_argument(
+        "--references",
+        action="store_true",
+        help="also walk the selected papers' references for vocabulary",
+    )
+    parser.add_argument(
+        "--top", type=int, default=30, metavar="N",
+        help="number of candidate terms to show (default: 30)",
+    )
+    parser.add_argument(
+        "--format", choices=("table", "json", "markdown"), default="table"
+    )
+    parser.add_argument("--out", metavar="FILE", default=None)
+    _add_workspace_flag(
+        parser, "mine the canonical set in DIR instead of --from-file"
     )
 
 
@@ -528,7 +741,33 @@ def _add_extract_parser(sub) -> None:
     parser.add_argument("--limit", type=int, default=10, metavar="N",
                         help="max quotes per file (default: 10)")
     parser.add_argument("--out", metavar="FILE", default=None,
-                        help="write quotes as JSON, or append text, to FILE")
+                        help="write quotes as JSON, append text, or write the "
+                        "notes template to FILE")
+    parser.add_argument(
+        "--template",
+        action="store_true",
+        help="write the §3 article-extraction note template (per PDF; default "
+        "<pdf-stem>.notes.md) instead of printing text/quotes",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite an existing notes file (with --template)",
+    )
+    parser.add_argument(
+        "--from-file",
+        dest="from_file",
+        metavar="FILE",
+        default=None,
+        help="fill the template header from a saved result file",
+    )
+    parser.add_argument(
+        "--id",
+        dest="paper_id",
+        metavar="ID",
+        default=None,
+        help="record id in --from-file to use for the template header",
+    )
 
 
 def _add_workspace_parser(sub) -> None:
@@ -564,6 +803,18 @@ def _add_workspace_parser(sub) -> None:
     export.add_argument("--out", required=True, metavar="FILE")
     export.add_argument("--format", choices=("json", "jsonl"), default="json")
 
+    sat = actions.add_parser(
+        "saturation", help="round deltas and a saturation signal"
+    )
+    sat.add_argument("path", help="workspace directory")
+    sat.add_argument(
+        "--threshold", type=float, default=0.05, metavar="R",
+        help="new-record ratio at/below which a round is 'approaching' "
+        "saturation (default: 0.05)",
+    )
+    sat.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    sat.add_argument("--out", metavar="FILE", default=None)
+
     adopt = actions.add_parser(
         "import", help="adopt pre-workspace results (and optionally a legacy log)"
     )
@@ -593,9 +844,12 @@ _HANDLERS: dict[str, Handler] = {
     "references": cmd_references,
     "citations": cmd_citations,
     "bibliography": cmd_bibliography,
+    "cite": cmd_cite,
     "matrix": cmd_matrix,
     "synthesis": cmd_synthesis,
     "summary": cmd_summary,
+    "verify": cmd_verify,
+    "vocabulary": cmd_vocabulary,
     "web-search": cmd_web_search,
     "extract": cmd_extract,
     "screen": cmd_screen,

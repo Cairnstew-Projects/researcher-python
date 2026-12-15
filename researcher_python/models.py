@@ -24,7 +24,36 @@ from .work_types import normalize_work_type
 #: :func:`sort_papers`).  ``score`` is the *local* cross-source ranking from
 #: :mod:`researcher_python.relevance`, which is comparable between sources
 #: because it is computed from the query text and the record alone.
-SORT_MODES = ("relevance", "score", "year", "citations", "title")
+SORT_MODES = (
+    "relevance",
+    "score",
+    "year",
+    "citations",
+    "age-adjusted",
+    "title",
+)
+
+#: Exponent used by the age-adjusted citation signal (``docs/research-methods``
+#: §10: ``citations / age^0.9``).  Age 1 is a floor, so a current-year paper
+#: is not divided by zero and a future-dated record is not rewarded.
+AGE_EXPONENT = 0.9
+
+
+def citations_per_year(paper: "Paper", *, as_of: int | None = None) -> float | None:
+    """Age-adjusted citation signal, or ``None`` when an input is unknown.
+
+    ``citation_count / max(1, as_of - year) ** AGE_EXPONENT``.  ``as_of``
+    defaults to the current year; callers that need reproducibility (search
+    sorting/logging, tests) pass it explicitly.  Unknown citation count or
+    year returns ``None`` rather than zero, so a gap stays visible.
+    """
+    if paper.citation_count is None or paper.year is None:
+        return None
+    reference = date.today().year if as_of is None else as_of
+    if isinstance(reference, bool) or not isinstance(reference, int):
+        raise ValueError(f"as_of must be an int year, got {reference!r}")
+    age = max(1, reference - paper.year)
+    return paper.citation_count / (age ** AGE_EXPONENT)
 
 #: Screening labels a reader can attach to a record (the Week 3 lab's
 #: "skim into core / general / not-relevant" step).  ``unreviewed`` is the
@@ -812,7 +841,11 @@ def dedupe(papers: Iterable[Paper]) -> list[Paper]:
 
 
 def sort_papers(
-    papers: Iterable[Paper], mode: str = "relevance", query: str | None = None
+    papers: Iterable[Paper],
+    mode: str = "relevance",
+    query: str | None = None,
+    *,
+    as_of: int | None = None,
 ) -> list[Paper]:
     """Sort by ``mode``; unknown modes raise ``ValueError``.
 
@@ -848,6 +881,14 @@ def sort_papers(
     if mode == "citations":
         return sorted(
             items, key=lambda p: (p.citation_count is None, -(p.citation_count or 0))
+        )
+    if mode == "age-adjusted":
+        return sorted(
+            items,
+            key=lambda p: (
+                citations_per_year(p, as_of=as_of) is None,
+                -(citations_per_year(p, as_of=as_of) or 0.0),
+            ),
         )
     if mode == "title":
         return sorted(items, key=lambda p: normalize_title(p.title))
@@ -896,9 +937,11 @@ def _as_int(value: Any) -> int | None:
 
 
 __all__ = [
+    "AGE_EXPONENT",
     "SORT_MODES",
     "TRIAGE_LABELS",
     "Author",
+    "citations_per_year",
     "MergeOutcome",
     "Paper",
     "PaperIndex",

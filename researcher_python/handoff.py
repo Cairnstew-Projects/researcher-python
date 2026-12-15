@@ -42,6 +42,7 @@ from . import format as bib
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, WorkspaceError
 from .models import TRIAGE_LABELS, Paper
+from .outline import OUTLINE_KINDS, render_outline
 from .prisma import render_prisma_markdown
 from .workspace import Workspace
 
@@ -210,6 +211,7 @@ def build_handoff(
     labels: Sequence[str] | None = None,
     require_screening: bool = True,
     include_prisma: bool = True,
+    include_outline: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
     """Write a handoff bundle and return a compact receipt.
@@ -220,6 +222,14 @@ def build_handoff(
     from a search dump is not a screened paper.
     """
     settings = settings if settings is not None else load_settings()
+    if include_outline is not None and include_outline not in {
+        *OUTLINE_KINDS,
+        "both",
+    }:
+        raise ConfigurationError(
+            f"unknown outline kind {include_outline!r}; expected one of "
+            f"{', '.join((*OUTLINE_KINDS, 'both'))}"
+        )
     chosen_labels = tuple(labels or DEFAULT_LABELS)
     unknown = [name for name in chosen_labels if name not in TRIAGE_LABELS]
     if unknown:
@@ -326,6 +336,22 @@ def build_handoff(
     topic = _squash((workspace.meta.get("topic") if workspace is not None else "") or "")
     round_number = int((workspace.meta.get("round") if workspace is not None else 1) or 1)
 
+    outline_files: dict[str, str] = {}
+    if include_outline == "both":
+        for kind in OUTLINE_KINDS:
+            filename = f"outline-{kind}.md"
+            _atomic_text(
+                out / filename,
+                render_outline(kind, topic=topic),
+            )
+            outline_files[f"outline_{kind.replace('-', '_')}"] = filename
+    elif include_outline is not None:
+        _atomic_text(
+            out / "outline.md",
+            render_outline(include_outline, topic=topic),
+        )
+        outline_files["outline"] = "outline.md"
+
     files = {
         "papers": "papers.json",
         "bibliography": "references.bib",
@@ -333,6 +359,7 @@ def build_handoff(
         "matrix": "matrix.md",
         "synthesis": "synthesis.md",
         **({"prisma": "prisma.md"} if include_prisma else {}),
+        **outline_files,
         "readme": "README.md",
     }
     manifest = {

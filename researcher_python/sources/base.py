@@ -102,6 +102,12 @@ class SearchFilters:
     #: an explicit allow-list is unambiguous and wins.  Pass ``()`` to disable
     #: the default exclusions explicitly.
     exclude_types: tuple[str, ...] | None = None
+    #: Journal/venue namespace scope (folded substring match).  A record whose
+    #: venue is unknown is kept, like an unknown year.
+    venue: str = ""
+    #: Author-name scope (folded substring match against any author name).  A
+    #: record with no author list is kept, like an unknown year.
+    author: str = ""
 
     def __post_init__(self) -> None:
         if self.field not in SEARCH_FIELDS:
@@ -124,6 +130,11 @@ class SearchFilters:
             excluded = resolve_types(self.exclude_types)
         object.__setattr__(self, "types", types)
         object.__setattr__(self, "exclude_types", excluded)
+        for name in ("venue", "author"):
+            value = getattr(self, name)
+            if not isinstance(value, str):
+                raise ValueError(f"{name} must be a string, got {value!r}")
+            object.__setattr__(self, name, " ".join(value.split()))
 
     @property
     def active(self) -> bool:
@@ -134,6 +145,8 @@ class SearchFilters:
             or self.year_to is not None
             or self.types
             or self.exclude_types
+            or self.venue
+            or self.author
         )
 
     def type_ok(self, work_type: str | None) -> bool:
@@ -159,6 +172,35 @@ class SearchFilters:
         if self.year_to is not None and year > self.year_to:
             return False
         return True
+
+    def venue_ok(self, venue: str | None) -> bool:
+        """Whether ``venue`` matches the scope (an unknown venue passes)."""
+        if not self.venue:
+            return True
+        haystack = _fold_match_text(venue)
+        if not haystack:
+            return True
+        return _fold_match_text(self.venue) in haystack
+
+    def author_ok(self, authors: list[Any] | None) -> bool:
+        """Whether any author matches the scope (an unknown author list passes)."""
+        if not self.author:
+            return True
+        if not authors:
+            return True
+        needle = _fold_match_text(self.author)
+        if not needle:
+            return True
+        for author in authors:
+            name = getattr(author, "name", "")
+            if needle in _fold_match_text(name):
+                return True
+        return False
+
+
+def _fold_match_text(value: object) -> str:
+    """Case/punctuation-insensitive text for venue and author scoping."""
+    return re.sub(r"[^\w]+", " ", str(value or "").casefold(), flags=re.UNICODE).strip()
 
 
 def _query_terms(query: str) -> list[str]:
@@ -186,6 +228,10 @@ def matches_filters(
     if filters is None or not filters.active:
         return True
     if not filters.year_ok(paper.year):
+        return False
+    if not filters.venue_ok(paper.venue):
+        return False
+    if not filters.author_ok(paper.authors):
         return False
     # Work-type policy is enforced by the pipeline after the merge, not here:
     # an adapter that filtered it would make its per-source count disagree with
@@ -224,6 +270,12 @@ class Capabilities:
     #: pipeline uses for the missing-count/abstract backfill.  Off by default:
     #: a source without the method must never be asked for it.
     enrich: bool = False
+    #: Source's query language accepts boolean ``AND``/``OR`` and quoted
+    #: phrases, so a :class:`~researcher_python.query.QueryPlan` can be pushed
+    #: down as one string instead of fanning out one request per variant.
+    #: Off by default: an adapter without this flag is queried variant by
+    #: variant, which is always correct even when it is more requests.
+    boolean_query: bool = False
 
     def supports(self, operation: str) -> bool:
         return bool(getattr(self, operation, False))

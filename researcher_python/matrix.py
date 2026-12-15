@@ -37,12 +37,15 @@ from .errors import ExportError
 from .export import _atomic_text, _label
 from .format import _squash, bibtex_key, bibtex_pairs
 from .models import TRIAGE_LABELS, Paper
-from .work_types import normalize_work_type
+from .work_types import bibliography_source_type, normalize_work_type
 
 __all__ = [
+    "COMPOSITION_DIMENSIONS",
     "LITERATURE_COLUMNS",
     "SYNTHESIS_DIMENSIONS",
     "column_names",
+    "composition_report",
+    "render_composition_markdown",
     "matrix_row",
     "matrix_rows",
     "render_matrix_csv",
@@ -86,19 +89,18 @@ def _citations(paper: Paper) -> str:
 
 
 def _citations_per_year(paper: Paper) -> str:
-    """Citations normalised by age — the *standing* signal that actually works.
+    """Age-adjusted citation signal — the *standing* signal that actually works.
 
     Raw citation counts reward age: a 1992 paper with 400 citations and a 2023
-    paper with 400 are not comparable, which is lab03's explicit caution.  In
-    practice this ratio was far more useful for triage than the venue name (a
-    venue allow-list cannot anticipate every field's good journals, while this
-    is field-agnostic).  Two decimal places; empty when either input is
-    unknown, so a gap stays visible rather than reading as zero.
+    paper with 400 are not comparable, which is lab03's explicit caution.  Uses
+    the shared :func:`researcher_python.models.citations_per_year` formula
+    (``citations / age^0.9``) so the matrix and search sort agree.  Two decimal
+    places; empty when either input is unknown, so a gap stays visible.
     """
-    if paper.citation_count is None or paper.year is None:
-        return ""
-    age = max(1, date.today().year - paper.year + 1)
-    return f"{paper.citation_count / age:.2f}"
+    from .models import citations_per_year
+
+    value = citations_per_year(paper)
+    return "" if value is None else f"{value:.2f}"
 
 
 def _open_access(paper: Paper) -> str:
@@ -480,6 +482,129 @@ def render_synthesis_markdown(
     ]
     for row in rows:
         lines.append("| " + " | ".join(_md_cell(row[n]) for n in names) + " |")
+    return "\n".join(lines) + "\n"
+
+
+COMPOSITION_DIMENSIONS: tuple[str, ...] = (
+    "category",
+    "type",
+    "venue",
+    "year",
+    "access",
+    "label",
+)
+
+
+def _composition_values(paper: Paper, dimension: str) -> str:
+    if dimension == "category":
+        return bibliography_source_type(paper.work_type)
+    if dimension == "type":
+        return normalize_work_type(paper.work_type) or "unknown"
+    if dimension == "venue":
+        return _normalise_venue(paper.venue) or "unknown"
+    if dimension == "year":
+        return str(paper.year) if paper.year is not None else "unknown"
+    if dimension == "access":
+        return "yes" if paper.is_open_access else "no"
+    if dimension == "label":
+        return paper.triage_label()
+    raise ExportError(
+        f"unknown composition dimension {dimension!r}; "
+        f"available: {', '.join(COMPOSITION_DIMENSIONS)}"
+    )
+
+
+def composition_report(
+    papers: Iterable[Paper],
+    *,
+    by: Sequence[str] = ("category", "venue", "year"),
+    top: int = 10,
+) -> dict[str, object]:
+    """Counts and percentages by work type, venue, year, access or label.
+
+    Every dimension's buckets are ordered by count (descending) then value
+    (ascending), and percentages are rounded to one decimal.  A dimension
+    with more distinct values than ``top`` keeps the top values and groups the
+    rest under ``(other)`` with ``other_distinct`` recorded — so no count is
+    hidden, only grouped.
+    """
+    if isinstance(top, bool) or not isinstance(top, int) or top < 1:
+        raise ExportError(f"top must be a positive integer, got {top!r}")
+    items = list(papers)
+    total = len(items)
+    selected = list(by)
+    for dimension in selected:
+        if dimension not in COMPOSITION_DIMENSIONS:
+            raise ExportError(
+                f"unknown composition dimension {dimension!r}; "
+                f"available: {', '.join(COMPOSITION_DIMENSIONS)}"
+            )
+    result: dict[str, object] = {"total": total, "by": {}}
+    by_result: dict[str, object] = {}
+    for dimension in selected:
+        counts: dict[str, int] = {}
+        display: dict[str, str] = {}
+        for paper in items:
+            if dimension == "venue":
+                raw = _normalise_venue(paper.venue) or "unknown"
+                key = raw.casefold()
+                display.setdefault(key, raw)
+            else:
+                key = _composition_values(paper, dimension)
+                display.setdefault(key, key)
+            counts[key] = counts.get(key, 0) + 1
+        ordered = sorted(
+            counts.items(),
+            key=lambda item: (-item[1], display[item[0]].casefold(), item[0]),
+        )
+        cap = top if dimension in ("venue", "type") else len(ordered)
+        kept = ordered[:cap]
+        buckets: dict[str, dict[str, object]] = {}
+        for key, count in kept:
+            buckets[display[key]] = {
+                "count": count,
+                "pct": round(count / total * 100, 1) if total else 0.0,
+            }
+        extra: dict[str, object] | None = None
+        if len(ordered) > len(kept):
+            remaining = ordered[len(kept):]
+            remaining_count = sum(count for _value, count in remaining)
+            extra = {
+                "count": remaining_count,
+                "pct": round(remaining_count / total * 100, 1) if total else 0.0,
+                "distinct": len(remaining),
+            }
+        by_result[dimension] = {
+            "total": total,
+            "buckets": buckets,
+            "other": extra,
+        }
+    result["by"] = by_result
+    return result
+
+
+def render_composition_markdown(report: Mapping[str, object]) -> str:
+    lines = ["| dimension | value | count | pct |", "| --- | --- | --- | --- |"]
+    by = report.get("by") or {}
+    if isinstance(by, Mapping):
+        for dimension, payload in by.items():
+            if not isinstance(payload, Mapping):
+                continue
+            buckets = payload.get("buckets") or {}
+            if isinstance(buckets, Mapping):
+                for value, bucket in buckets.items():
+                    if not isinstance(bucket, Mapping):
+                        continue
+                    lines.append(
+                        f"| {dimension} | {_md_cell(str(value))} | "
+                        f"{bucket.get('count', 0)} | {bucket.get('pct', 0.0)} |"
+                    )
+            other = payload.get("other")
+            if isinstance(other, Mapping):
+                lines.append(
+                    f"| {dimension} | {_md_cell('(other)')} | "
+                    f"{other.get('count', 0)} | {other.get('pct', 0.0)} |"
+                )
     return "\n".join(lines) + "\n"
 
 

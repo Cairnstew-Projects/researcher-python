@@ -47,7 +47,8 @@ class TestToolRegistration:
 
     def test_report_kinds_are_declared(self) -> None:
         assert mcp_mod.REPORT_KINDS == (
-            "matrix", "synthesis", "screening", "prisma"
+            "matrix", "synthesis", "screening", "prisma", "saturation",
+            "vocabulary",
         )
 
     def test_bibliography_defaults_to_harvard(self) -> None:

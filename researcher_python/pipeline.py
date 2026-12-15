@@ -35,6 +35,8 @@ import time
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
 
 from . import _retry, enrich as enrichment, relevance
 from .config import Settings
@@ -46,7 +48,19 @@ from .errors import (
     UnsupportedOperation,
 )
 from .ids import is_arxiv_id, is_doi, is_isbn, is_pmid
-from .models import SORT_MODES, Paper, dedupe, sort_papers
+from .models import (
+    SORT_MODES,
+    Paper,
+    citations_per_year,
+    dedupe,
+    sort_papers,
+)
+from .query import (
+    QueryPlan,
+    boolean_query,
+    flatten_terms,
+    query_variants,
+)
 from .work_types import normalize_work_type
 from .sources import DEFAULT_SOURCES, create_source, source_names
 from .sources.base import SearchFilters
@@ -92,6 +106,14 @@ class PipelineResult:
     versions_linked: int = 0
     #: Missing-count/abstract backfill report, or ``None`` when it was disabled.
     enrichment: enrichment.EnrichmentReport | None = None
+    #: The declarative plan when a :class:`QueryPlan` was searched, else None.
+    query_plan: dict[str, Any] | None = None
+    #: Per-source expansion provenance for a plan: whether the source accepted
+    #: the boolean string or was queried variant by variant, with hit counts.
+    variants: list[dict[str, Any]] = field(default_factory=list)
+    #: Resolved reference year used by age-adjusted sorting/filtering, when
+    #: either was requested (so the result/log is explicitly reproducible).
+    as_of: int | None = None
 
 
 # ---------------------------------------------------------------------- #
@@ -100,7 +122,7 @@ class PipelineResult:
 
 
 def search(
-    query: str,
+    query: str | QueryPlan,
     sources: str | Sequence[str] | None = None,
     max_results: int | None = None,
     sort: str = "relevance",
@@ -112,7 +134,11 @@ def search(
     field: str | None = None,
     year_from: int | None = None,
     year_to: int | None = None,
+    venue: str | None = None,
+    author: str | None = None,
     min_citations: int | None = None,
+    min_citations_per_year: float | None = None,
+    as_of: int | None = None,
     work_types: Sequence[str] | str | None = None,
     exclude_types: Sequence[str] | str | None = None,
     enrich: bool | None = None,
@@ -123,11 +149,12 @@ def search(
     every source by publication year and field scope, so a systematic search is
     stated once and applied uniformly — and can be written down and repeated.
 
-    ``field``/``year_from``/``year_to``/``min_citations`` are **convenience
-    keywords** for the common case, mirroring the CLI flags and the MCP tool.
-    ``field``/``year_from``/``year_to`` build the :class:`SearchFilters`;
-    passing them *as well as* an explicit ``filters`` is a caller mistake and
-    raises rather than silently letting one win.
+    ``field``/``year_from``/``year_to``/``venue``/``author``/``min_citations``
+    are **convenience keywords** for the common case, mirroring the CLI flags
+    and the MCP tool.  ``field``/``year_from``/``year_to``/``venue``/``author``
+    build the :class:`SearchFilters`; passing them *as well as* an explicit
+    ``filters`` is a caller mistake and raises rather than silently letting one
+    win.
 
     ``work_types``/``exclude_types`` are the work-type policy.  With neither,
     searches drop grants and standards (:data:`work_types.
@@ -163,6 +190,12 @@ def search(
     Whatever any floor discards is counted in
     :attr:`PipelineResult.dropped` — never silently.
 
+    ``query`` may also be a :class:`~researcher_python.query.QueryPlan` — a
+    concept-group search (synonyms OR within a concept, concepts AND across).
+    Sources declaring ``boolean_query`` receive the compiled boolean string;
+    the rest are searched once per variant and union-merged.  The plan and
+    per-source expansion are recorded on the result and in the workspace log.
+
     ``ConfigurationError`` is raised up front — for an unknown source name, an
     unknown ``sort``, an unknown search field, or an out-of-range floor —
     because those are caller mistakes, not source failures.  Everything a
@@ -170,12 +203,31 @@ def search(
     """
     settings = settings if settings is not None else Settings()
     names = _validate_sources(sources)
+    if isinstance(query, QueryPlan):
+        plan = query
+        query_text = boolean_query(plan)
+        plan_variants = query_variants(plan)
+    elif isinstance(query, str):
+        plan = None
+        query_text = query
+        plan_variants = []
+    else:
+        raise ConfigurationError(
+            f"query must be a string or QueryPlan, got {type(query).__name__}"
+        )
     if sort not in SORT_MODES:
         raise ConfigurationError(
             f"unknown sort {sort!r}; expected one of {', '.join(SORT_MODES)}"
         )
     filters = _resolve_filters(
-        filters, field, year_from, year_to, work_types, exclude_types
+        filters,
+        field,
+        year_from,
+        year_to,
+        work_types,
+        exclude_types,
+        venue=venue,
+        author=author,
     )
     if min_citations is not None and (
         not isinstance(min_citations, int)
@@ -193,10 +245,45 @@ def search(
         raise ConfigurationError(
             f"top_ratio must be greater than 0.0 and at most 1.0, got {top_ratio!r}"
         )
+    if min_citations_per_year is not None:
+        if isinstance(min_citations_per_year, bool):
+            raise ConfigurationError(
+                "min_citations_per_year must be a positive number"
+            )
+        try:
+            min_citations_per_year = float(min_citations_per_year)
+        except (TypeError, ValueError) as exc:
+            raise ConfigurationError(
+                f"min_citations_per_year must be a positive number, "
+                f"got {min_citations_per_year!r}"
+            ) from exc
+        if min_citations_per_year <= 0:
+            raise ConfigurationError(
+                f"min_citations_per_year must be positive, got {min_citations_per_year!r}"
+            )
+    if as_of is not None:
+        if (
+            isinstance(as_of, bool)
+            or not isinstance(as_of, int)
+            or not 1000 <= as_of <= 2999
+        ):
+            raise ConfigurationError(
+                f"as_of must be a plausible year, got {as_of!r}"
+            )
+
+    resolved_as_of: int | None = as_of
+    if (
+        resolved_as_of is None
+        and (sort == "age-adjusted" or min_citations_per_year is not None)
+    ):
+        resolved_as_of = date.today().year
 
     limit = settings.max_results if max_results is None else max(0, int(max_results))
-    result = PipelineResult()
-    if limit == 0 or not (query or "").strip() or not names:
+    result = PipelineResult(
+        query_plan=plan.to_dict() if plan is not None else None,
+        as_of=resolved_as_of,
+    )
+    if limit == 0 or not query_text.strip() or not names:
         return result
 
     groups: dict[str, list[Paper]] = {}
@@ -204,19 +291,30 @@ def search(
     workers = max(1, min(_MAX_WORKERS, len(names)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {
-            name: pool.submit(_search_one, name, query, limit, settings, filters)
+            name: pool.submit(
+                _search_one,
+                name,
+                query_text,
+                limit,
+                settings,
+                filters,
+                plan=plan,
+                variants=plan_variants,
+            )
             for name in names
         }
         for name in names:
             try:
-                papers, error, source = futures[name].result()
+                papers, error, source, expansion = futures[name].result()
             except Exception as exc:  # pragma: no cover - _search_one never raises
-                papers, error, source = [], SourceError(
+                papers, error, source, expansion = [], SourceError(
                     name, f"{type(exc).__name__}: {exc}", cause=exc
-                ), None
+                ), None, None
             groups[name] = papers
             if source is not None:
                 instances[name] = source
+            if expansion:
+                result.variants.append(expansion)
             result.by_source[name] = len(papers)
             if error is not None:
                 result.errors[name] = error
@@ -255,16 +353,37 @@ def search(
     # Score every merged record against the query the caller actually typed.
     # Done unconditionally (it is pure string work) so a result file always
     # carries the score, and so `sort="score"` and `min_score` need no extra
-    # pass by the caller.
-    result.terms = relevance.query_terms(query)
-    relevance.score_papers(merged, query, _score_fields(filters))
+    # pass by the caller.  For a QueryPlan the scored terms are the flattened
+    # concept terms, not the literal boolean string.
+    result.terms = (
+        flatten_terms(plan) if plan is not None else relevance.query_terms(query_text)
+    )
+    relevance.score_papers(
+        merged, query_text, _score_fields(filters), terms=result.terms
+    )
 
     kept, result.dropped = relevance.filter_by_score(merged, min_score, top_ratio)
     if min_citations is not None:
         kept, low_cited = _filter_min_citations(kept, min_citations)
         result.dropped += low_cited
-    result.papers = sort_papers(kept, sort, query=query if sort == "score" else None)
-    result.hint = _zero_result_hint(result, query, filters, min_citations)
+    if min_citations_per_year is not None:
+        kept, low_rate = _filter_min_citations_per_year(
+            kept, min_citations_per_year, resolved_as_of
+        )
+        result.dropped += low_rate
+    result.papers = sort_papers(
+        kept,
+        sort,
+        query=query_text if sort == "score" else None,
+        as_of=resolved_as_of,
+    )
+    result.hint = _zero_result_hint(
+        result,
+        query_text,
+        filters,
+        min_citations,
+        min_citations_per_year=min_citations_per_year,
+    )
     return result
 
 
@@ -302,11 +421,26 @@ def _filter_min_citations(
     return kept, len(items) - len(kept)
 
 
+def _filter_min_citations_per_year(
+    papers: Iterable[Paper], minimum: float, as_of: int | None
+) -> tuple[list[Paper], int]:
+    """Split on an age-adjusted citation floor; unknown inputs are kept."""
+    items = list(papers)
+    kept = []
+    for paper in items:
+        value = citations_per_year(paper, as_of=as_of)
+        if value is None or value >= minimum:
+            kept.append(paper)
+    return kept, len(items) - len(kept)
+
+
 def _zero_result_hint(
     result: PipelineResult,
     query: str,
     filters: SearchFilters | None,
     min_citations: int | None,
+    *,
+    min_citations_per_year: float | None = None,
 ) -> str:
     """Explain a *silently* empty result set, because the cause is guessable.
 
@@ -343,6 +477,12 @@ def _zero_result_hint(
             f"citations. Lower min_citations, or drop it — citations relate to "
             f"a work's age, so a floor hides recent work."
         )
+    if min_citations_per_year is not None:
+        return (
+            f"0 kept: every retrieved record had fewer than "
+            f"{min_citations_per_year} age-adjusted citations per year. Lower "
+            f"min_citations_per_year, or drop it."
+        )
     return (
         "0 kept: the sources returned records but every one was filtered out "
         "by the relevance floors. Lower min_score/top_ratio."
@@ -356,6 +496,9 @@ def _resolve_filters(
     year_to: int | None,
     work_types: Sequence[str] | str | None = None,
     exclude_types: Sequence[str] | str | None = None,
+    *,
+    venue: str | None = None,
+    author: str | None = None,
 ) -> SearchFilters | None:
     """Build a :class:`SearchFilters` from the convenience keywords.
 
@@ -368,13 +511,15 @@ def _resolve_filters(
             field is not None
             or year_from is not None
             or year_to is not None
+            or venue is not None
+            or author is not None
             or work_types is not None
             or exclude_types is not None
         ):
             raise ConfigurationError(
                 "pass either filters=SearchFilters(...) or the convenience "
-                "keywords (field=/year_from=/year_to=/work_types=/"
-                "exclude_types=), not both"
+                "keywords (field=/year_from=/year_to=/venue=/author=/"
+                "work_types=/exclude_types=), not both"
             )
         return filters
     try:
@@ -391,6 +536,8 @@ def _resolve_filters(
                 if exclude_types is None
                 else tuple(_as_type_tuple(exclude_types))
             ),
+            venue=venue or "",
+            author=author or "",
         )
     except ValueError as exc:
         raise ConfigurationError(str(exc)) from exc
@@ -430,38 +577,90 @@ def _search_one(
     limit: int,
     settings: Settings,
     filters: SearchFilters | None = None,
-) -> tuple[list[Paper], ResearcherError | None, object | None]:
+    *,
+    plan: QueryPlan | None = None,
+    variants: Sequence[tuple[str, ...]] = (),
+) -> tuple[
+    list[Paper], ResearcherError | None, object | None, dict[str, Any] | None
+]:
     """Build and exercise one source; never raises, always reports.
 
     The constructed source is returned too: the pipeline keeps the OpenAlex
     instance for the enrichment pass rather than paying for a second session
-    and rate gate.
+    and rate gate.  ``expansion`` is the plan provenance for this source when
+    a :class:`QueryPlan` was searched, else None.
     """
     try:
         source = create_source(name, settings)
     except ResearcherError as exc:
         # ConfigurationError (missing email), SourceUnavailableError, ...
-        return [], exc, None
+        return [], exc, None, None
     except Exception as exc:
-        return [], SourceError(name, f"{type(exc).__name__}: {exc}", cause=exc), None
+        return [], SourceError(name, f"{type(exc).__name__}: {exc}", cause=exc), None, None
 
     if not source.supports("search"):
-        return [], UnsupportedOperation(f"source {name!r} has no 'search'"), source
+        return [], UnsupportedOperation(f"source {name!r} has no 'search'"), source, None
 
     try:
-        return (
-            list(
+        if plan is None:
+            papers = list(
                 _with_retry(
                     lambda: source.search(query, limit=limit, filters=filters), settings
                 )
-            ),
-            None,
-            source,
-        )
+            )
+            return papers, None, source, None
+
+        field_scoped = filters is not None and filters.field != "any"
+        if source.supports("boolean_query") and not field_scoped:
+            papers = list(
+                _with_retry(
+                    lambda: source.search(query, limit=limit, filters=filters), settings
+                )
+            )
+            expansion = {
+                "source": name,
+                "mode": "boolean",
+                "variants": [
+                    {
+                        "query": query,
+                        "terms": flatten_terms(plan),
+                        "returned": len(papers),
+                    }
+                ],
+            }
+            return papers, None, source, expansion
+
+        collected: list[Paper] = []
+        variant_log: list[dict[str, Any]] = []
+        for combo in variants:
+            variant_query = " ".join(combo)
+            batch = list(
+                _with_retry(
+                    lambda q=variant_query: source.search(
+                        q, limit=limit, filters=filters
+                    ),
+                    settings,
+                )
+            )
+            variant_log.append(
+                {
+                    "query": variant_query,
+                    "terms": list(combo),
+                    "returned": len(batch),
+                }
+            )
+            collected.extend(batch)
+        papers = dedupe(collected)[:limit]
+        expansion = {
+            "source": name,
+            "mode": "fanout",
+            "variants": variant_log,
+        }
+        return papers, None, source, expansion
     except ResearcherError as exc:
-        return [], exc, source
+        return [], exc, source, None
     except Exception as exc:
-        return [], SourceError(name, f"{type(exc).__name__}: {exc}", cause=exc), source
+        return [], SourceError(name, f"{type(exc).__name__}: {exc}", cause=exc), source, None
 
 
 def _with_retry(operation, settings: Settings):

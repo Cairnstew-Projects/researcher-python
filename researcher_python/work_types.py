@@ -29,8 +29,10 @@ import re
 from collections.abc import Iterable
 
 __all__ = [
+    "BIBLIOGRAPHY_SOURCE_TYPES",
     "CANONICAL_WORK_TYPES",
     "DEFAULT_SEARCH_EXCLUDE_TYPES",
+    "bibliography_source_type",
     "is_known_work_type",
     "normalize_work_type",
     "resolve_types",
@@ -62,6 +64,53 @@ CANONICAL_WORK_TYPES: tuple[str, ...] = (
 #: Search wins by default.  See the module docstring for why datasets are not
 #: included (prescreen catches them later, visibly).
 DEFAULT_SEARCH_EXCLUDE_TYPES: tuple[str, ...] = ("grant", "standard")
+
+#: Bibliography source-type categories used by the research-methods reference
+#: (§1.5, §7.3): learned/refereed journals, international/refereed conferences,
+#: books, trade papers/magazines, technical forums/blogs/documentation, other.
+BIBLIOGRAPHY_SOURCE_TYPES: tuple[str, ...] = (
+    "journal",
+    "conference",
+    "book",
+    "trade",
+    "forum",
+    "other",
+)
+
+#: Canonical work type -> bibliography source-type category.  A pragmatic
+#: mapping for a running composition count; unknown types land in ``other``.
+_WORK_TYPE_TO_BIBLIOGRAPHY: dict[str, str] = {
+    "article": "journal",
+    "review": "journal",
+    "editorial": "journal",
+    "letter": "journal",
+    "erratum": "journal",
+    "proceedings-article": "conference",
+    "book": "book",
+    "book-chapter": "book",
+    "preprint": "other",
+    "thesis": "other",
+    "report": "other",
+    "dataset": "other",
+    "grant": "other",
+    "standard": "other",
+    "peer-review": "other",
+    "paratext": "other",
+    "other": "other",
+}
+
+
+def bibliography_source_type(value: object) -> str:
+    """Map a work type (native or canonical) to a bibliography source category."""
+    canonical = normalize_work_type(value)
+    if not canonical:
+        folded = _fold(value)
+        if folded in ("trade journal", "trade paper", "magazine", "magazine article"):
+            return "trade"
+        if folded in ("forum", "blog", "documentation", "technical forum"):
+            return "forum"
+        return "other"
+    return _WORK_TYPE_TO_BIBLIOGRAPHY.get(canonical, "other")
 
 #: Native spellings, folded.  A value absent from this table is *unknown*.
 _ALIASES: dict[str, str] = {

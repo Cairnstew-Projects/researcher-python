@@ -103,7 +103,15 @@ class ArxivSource(Source):
     """The arXiv API (``export.arxiv.org/api/query``)."""
 
     name = "arxiv"
-    capabilities = Capabilities(search=True, get=True, references=False, citations=False, pdf=True)
+    capabilities = Capabilities(
+        search=True,
+        get=True,
+        references=False,
+        citations=False,
+        pdf=True,
+        # arXiv's query language documents AND/OR and quoted phrases.
+        boolean_query=True,
+    )
 
     def __init__(
         self,
@@ -163,6 +171,9 @@ class ArxivSource(Source):
             # arXiv's own query language scopes a search natively.
             prefix = "ti" if filters.field == "title" else "abs"
             text = f"{prefix}:({text})"
+        if filters is not None and filters.author:
+            author = filters.author.replace('"', " ")
+            text = f'{text} AND au:"{author}"'
         papers = [parse_arxiv_result(r) for r in self._search(query=text, max_results=want)]
         return apply_filters(papers, filters, query)[:want]
 
