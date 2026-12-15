@@ -25,6 +25,13 @@ htmlcov/
 result
 result-*
 
+# opencode-ci artifacts and usage ledger
+.opencode-ci/
+
+# Local credentials (GitHub App private keys, PATs) — never commit
+/.secrets/
+*.private-key.pem
+
 # Editor / OS
 .idea/
 .vscode/
