@@ -796,6 +796,11 @@ def test_server_entry_point_handshakes_and_lists_every_tool(tmp_path):
         },
     }
     list_request = {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+    initialized_notification = {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized",
+        "params": {},
+    }
 
     # Keep the subprocess deterministic: no user profile or dotenv file can
     # change the registered tool set, and stdin stays open until both replies
@@ -807,15 +812,19 @@ def test_server_entry_point_handshakes_and_lists_every_tool(tmp_path):
     env["RESEARCHER_ENV_FILE"] = str(empty_env)
     env["RESEARCHER_MCP_PROFILE"] = "full"
 
+    # Redirect stderr to a file so verbose server logs cannot fill a pipe and
+    # deadlock the test, while still letting a failure quote the tail.
+    stderr_path = tmp_path / "stderr.log"
+    stderr_file = stderr_path.open("wb")
     proc = subprocess.Popen(
         [sys.executable, "-m", "researcher_python.mcp_server"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=stderr_file,
         text=True,
         env=env,
     )
-    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+    assert proc.stdin is not None and proc.stdout is not None
 
     stdout_buffer = b""
 
@@ -847,20 +856,23 @@ def test_server_entry_point_handshakes_and_lists_every_tool(tmp_path):
         proc.stdin.flush()
         responses[1] = read_response()
 
-        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n")
+        proc.stdin.write(json.dumps(initialized_notification) + "\n")
         proc.stdin.write(json.dumps(list_request) + "\n")
         proc.stdin.flush()
         response = read_response()
         responses[response["id"]] = response
 
         proc.stdin.close()
-        assert proc.wait(timeout=30) == 0, (
-            f"server exited {proc.returncode}: {proc.stderr.read()[-1200:]}"
+        code = proc.wait(timeout=30)
+        assert code == 0, (
+            f"server exited {code}: "
+            f"{stderr_path.read_text(errors='replace')[-1200:]}"
         )
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+        stderr_file.close()
 
     assert responses[1]["result"]["serverInfo"]["name"] == "researcher-python"
     names = {tool["name"] for tool in responses[2]["result"]["tools"]}
