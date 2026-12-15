@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import select
 import subprocess
 import sys
 from typing import Any
@@ -773,7 +775,7 @@ def test_workspace_and_from_file_is_ambiguous(tmp_path):
     assert "do not also pass" in payload["message"]
 
 
-def test_server_entry_point_handshakes_and_lists_every_tool():
+def test_server_entry_point_handshakes_and_lists_every_tool(tmp_path):
     """The packaged entry point must start and answer tools/list over stdio.
 
     This is the regression test for the failure that mattered: under mcp 2.x
@@ -782,36 +784,69 @@ def test_server_entry_point_handshakes_and_lists_every_tool():
     tests skipped. A subprocess exercises the same path a client does.
     """
     _require_mcp()
-    requests = [
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "smoke", "version": "1"},
-            },
+    init_request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": {"name": "smoke", "version": "1"},
         },
-        {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-    ]
-    proc = subprocess.run(
+    }
+    list_request = {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+
+    # Keep the subprocess deterministic: no user profile or dotenv file can
+    # change the registered tool set, and stdin stays open until both replies
+    # arrive. Closing stdin too early lets the SDK cancel an in-flight
+    # tools/list request as the server shuts down, making the test flaky.
+    empty_env = tmp_path / "empty.env"
+    empty_env.write_text("")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("RESEARCHER_")}
+    env["RESEARCHER_ENV_FILE"] = str(empty_env)
+    env["RESEARCHER_MCP_PROFILE"] = "full"
+
+    proc = subprocess.Popen(
         [sys.executable, "-m", "researcher_python.mcp_server"],
-        input="\n".join(json.dumps(r) for r in requests) + "\n",
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        capture_output=True,
-        timeout=30,
+        env=env,
     )
-    assert proc.returncode == 0, f"server exited {proc.returncode}: {proc.stderr[-1200:]}"
+    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+
+    def read_response() -> dict[str, Any]:
+        while True:
+            ready, _, _ = select.select([proc.stdout], [], [], 30)
+            assert ready, "timed out waiting for the MCP server response"
+            line = proc.stdout.readline()
+            assert line, "MCP server closed stdout before replying"
+            if line.strip():
+                message = json.loads(line)
+                if "id" in message:
+                    return message
 
     responses = {}
-    for line in proc.stdout.splitlines():
-        if not line.strip():
-            continue
-        message = json.loads(line)
-        if "id" in message:
-            responses[message["id"]] = message
+    try:
+        proc.stdin.write(json.dumps(init_request) + "\n")
+        proc.stdin.flush()
+        responses[1] = read_response()
+
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n")
+        proc.stdin.write(json.dumps(list_request) + "\n")
+        proc.stdin.flush()
+        response = read_response()
+        responses[response["id"]] = response
+
+        proc.stdin.close()
+        assert proc.wait(timeout=30) == 0, (
+            f"server exited {proc.returncode}: {proc.stderr.read()[-1200:]}"
+        )
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
     assert responses[1]["result"]["serverInfo"]["name"] == "researcher-python"
     names = {tool["name"] for tool in responses[2]["result"]["tools"]}
