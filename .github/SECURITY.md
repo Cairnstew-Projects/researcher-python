@@ -10,7 +10,7 @@ release candidate from it. No older release line is maintained.
 Do **not** open a public issue for a security problem. Use GitHub's private
 vulnerability reporting:
 
-<https://github.com/Cairnstew/researcher-python/security/advisories/new>
+<https://github.com/Cairnstew-Projects/researcher-python/security/advisories/new>
 
 Please include the affected version (or commit), a minimal reproduction, and
 the impact you believe it has. Run the repository's offline check first so the

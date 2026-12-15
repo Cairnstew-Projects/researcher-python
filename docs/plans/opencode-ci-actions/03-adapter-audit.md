@@ -76,7 +76,7 @@ inputs:
 The workflow checks out, sets up the environment used by the existing workflow
 (`setup-uv` + `uv sync --locked --all-extras --group dev`), runs
 `command: gate`, branches on `should_run`, then calls
-`Cairnstew/opencode-ci@<pinned SHA>` with `command: run`,
+`Cairnstew-Projects/opencode-ci@<pinned SHA>` with `command: run`,
 `prompt-template: ${{ inputs.action }}`, `agent: plan`, `prompt-dir: prompts`,
 and `vars: scope=<scope>`. It mirrors the existing workflow's credential
 mechanism (OIDC client id/environment, no secret inputs) and never runs on

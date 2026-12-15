@@ -44,7 +44,7 @@ jobs:
 
       - name: Check usage budget
         id: gate
-        uses: Cairnstew/opencode-ci@1ae912846f52113b59cf6dedb4e08525afd3684d # v0.7.2
+        uses: Cairnstew-Projects/opencode-ci@1ae912846f52113b59cf6dedb4e08525afd3684d # v0.7.2
         with:
           command: gate
           oidc: true
@@ -63,7 +63,7 @@ jobs:
       - name: Run audit prompt
         id: run
         if: steps.gate.outputs.should_run == 'true'
-        uses: Cairnstew/opencode-ci@1ae912846f52113b59cf6dedb4e08525afd3684d # v0.7.2
+        uses: Cairnstew-Projects/opencode-ci@1ae912846f52113b59cf6dedb4e08525afd3684d # v0.7.2
         with:
           command: run
           prompt-template: ${{ inputs.action }}
