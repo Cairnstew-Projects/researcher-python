@@ -21,6 +21,7 @@ import os
 import select
 import subprocess
 import sys
+import time
 from typing import Any
 
 import pytest
@@ -816,12 +817,25 @@ def test_server_entry_point_handshakes_and_lists_every_tool(tmp_path):
     )
     assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
 
+    stdout_buffer = b""
+
+    def read_line() -> str:
+        nonlocal stdout_buffer
+        deadline = time.monotonic() + 30
+        while b"\n" not in stdout_buffer:
+            remaining = deadline - time.monotonic()
+            assert remaining > 0, "timed out waiting for the MCP server response"
+            ready, _, _ = select.select([proc.stdout], [], [], remaining)
+            assert ready, "timed out waiting for the MCP server response"
+            chunk = os.read(proc.stdout.fileno(), 65536)
+            assert chunk, "MCP server closed stdout before replying"
+            stdout_buffer += chunk
+        raw, stdout_buffer = stdout_buffer.split(b"\n", 1)
+        return raw.decode("utf-8")
+
     def read_response() -> dict[str, Any]:
         while True:
-            ready, _, _ = select.select([proc.stdout], [], [], 30)
-            assert ready, "timed out waiting for the MCP server response"
-            line = proc.stdout.readline()
-            assert line, "MCP server closed stdout before replying"
+            line = read_line()
             if line.strip():
                 message = json.loads(line)
                 if "id" in message:
