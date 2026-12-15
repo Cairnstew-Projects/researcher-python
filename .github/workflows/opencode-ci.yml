@@ -76,8 +76,8 @@ jobs:
       review-template: "research-review"
       fix-ci-template: "test-repair"
       docs-template: "docs-sync"
-      oidc-client-id: "sk_e0148480-72ed-49ad-951e-00d9b9723142"
-      pr-oidc-client-id: "sk_15711d57-445c-4582-b54e-c350fe19651d"
+      oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
+      pr-oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
       pr-environment: "pr-review"
       setup-python: ""
       setup-uv: true
