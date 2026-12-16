@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import researcher_python.mcp_server as mcp_mod
 import researcher_python.pipeline as pipeline
 import researcher_python.verify as verify
 from researcher_python.cli import main
@@ -285,3 +286,47 @@ def test_cli_verify_json_and_fail_on(monkeypatch, tmp_path: Path, capsys) -> Non
     assert main(["verify", "10.1000/missing", "--fail-on", "unverified"]) == 1
     capsys.readouterr()
     assert main(["verify"]) == 2
+
+
+def test_mcp_report_verify_from_bib_and_identifiers(
+    monkeypatch, tmp_path: Path
+) -> None:
+    paper = _paper()
+    _setup_mock(monkeypatch, get=paper)
+    bib = tmp_path / "refs.bib"
+    bib.write_text(bibtex_entry(paper), encoding="utf-8")
+    mcp_mod._set_settings(Settings())
+    try:
+        payload = mcp_mod._tool_report("verify", from_file=str(bib))
+        assert payload["ok"] is True and payload["kind"] == "verify"
+        assert payload["format"] == "json"
+        assert payload["summary"]["verified"] == 1
+
+        markdown = mcp_mod._tool_report(
+            "verify", from_file=str(bib), format="markdown"
+        )
+        assert markdown["ok"] is True
+        assert markdown["text"].startswith("| key | status | title | detail |")
+
+        by_id = mcp_mod._tool_report("verify", identifiers=["10.1000/xyz"])
+        assert by_id["ok"] is True
+        assert by_id["summary"]["verified"] == 1
+    finally:
+        mcp_mod._set_settings(None)
+
+
+def test_mcp_report_verify_rejects_bad_kind_arguments(tmp_path: Path) -> None:
+    mcp_mod._set_settings(Settings())
+    try:
+        assert mcp_mod._tool_report("verify")["error"] == "ConfigurationError"
+        for kwargs in (
+            {"query": "x"},
+            {"workspace": str(tmp_path)},
+            {"format": "csv"},
+            {"identifiers": ["10.1000/x"], "from_file": "refs.bib"},
+        ):
+            payload = mcp_mod._tool_report("verify", **kwargs)
+            assert payload["ok"] is False, kwargs
+            assert payload["error"] == "ConfigurationError", kwargs
+    finally:
+        mcp_mod._set_settings(None)

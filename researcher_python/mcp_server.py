@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from . import __version__
-from . import citation, extract, format as bib, handoff as handoff_mod, matrix, pipeline, relevance, themes as themes_mod, vocabulary, web_sources
+from . import citation, extract, format as bib, handoff as handoff_mod, matrix, pipeline, relevance, themes as themes_mod, verify, vocabulary, web_sources
 from .config import Settings, load_settings
 from .download import download_pdf
 from .errors import ConfigurationError, ResearcherError
@@ -1216,6 +1216,7 @@ def _tool_saturation(
 #: name, kept as an accepted alias so a memorised call still works.
 REPORT_KINDS = (
     "matrix", "synthesis", "screening", "prisma", "saturation", "vocabulary",
+    "verify",
 )
 _REPORT_ALIASES = {"screen_summary": "screening"}
 _REPORT_FORMATS: dict[str, tuple[str, ...]] = {
@@ -1225,6 +1226,7 @@ _REPORT_FORMATS: dict[str, tuple[str, ...]] = {
     "prisma": ("json", "markdown"),
     "saturation": ("json", "markdown"),
     "vocabulary": ("json", "markdown"),
+    "verify": ("json", "markdown"),
 }
 _REPORT_DEFAULT_FORMAT = {
     "matrix": "csv",
@@ -1232,6 +1234,7 @@ _REPORT_DEFAULT_FORMAT = {
     "prisma": "json",
     "saturation": "json",
     "vocabulary": "json",
+    "verify": "json",
 }
 
 
@@ -1398,6 +1401,48 @@ def _tool_report(
                 )
             )
         payload = _tool_prisma(workspace=workspace, format=chosen)
+        return {**payload, "kind": resolved}
+
+    if resolved == "verify":
+        if workspace:
+            return _fail(
+                ConfigurationError(
+                    "kind='verify' takes identifiers or from_file, not workspace"
+                )
+            )
+        if query:
+            return _fail(
+                ConfigurationError(
+                    "kind='verify' takes identifiers or from_file, not query"
+                )
+            )
+        if columns is not None:
+            return _fail(
+                ConfigurationError("columns applies only to kind='matrix'")
+            )
+        if dimension != "year":
+            return _fail(
+                ConfigurationError(
+                    "dimension applies only to kind='synthesis'"
+                )
+            )
+        if require_screening:
+            return _fail(
+                ConfigurationError(
+                    "require_screening applies only to matrix/synthesis"
+                )
+            )
+        chosen = _REPORT_DEFAULT_FORMAT["verify"] if format is None else format
+        if chosen not in _REPORT_FORMATS["verify"]:
+            return _fail(
+                ConfigurationError(
+                    f"unknown verify format {chosen!r}; expected one of "
+                    f"{', '.join(_REPORT_FORMATS['verify'])}"
+                )
+            )
+        payload = _tool_verify(
+            identifiers, from_file, sources, chosen
+        )
         return {**payload, "kind": resolved}
 
     if columns is not None and resolved != "matrix":
@@ -1715,6 +1760,85 @@ def _tool_prisma(
     if format == "markdown":
         return _ok(format="markdown", text=render_prisma_markdown(report), report=report)
     return _ok(format="json", **report)
+
+
+def _render_verification_markdown(report: Any) -> str:
+    lines = [
+        "| key | status | title | detail |",
+        "| --- | --- | --- | --- |",
+    ]
+    for outcome in report.results:
+        detail = "; ".join(
+            f"{m.field}: expected {m.expected!r}, found {m.found!r}"
+            for m in outcome.mismatches
+        ) or outcome.error
+        if not detail and outcome.paper is not None:
+            detail = outcome.paper.primary_id() or outcome.paper.title
+        values = (
+            outcome.reference.key
+            or outcome.reference.primary_id()
+            or outcome.reference.title,
+            outcome.status,
+            (
+                outcome.reference.title or outcome.paper.title
+                if outcome.paper
+                else outcome.reference.title
+            ),
+            detail,
+        )
+        lines.append(
+            "| "
+            + " | ".join(value.replace("|", "\\|") for value in values)
+            + " |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _tool_verify(
+    identifiers: list[str] | None = None,
+    from_file: str | None = None,
+    sources: list[str] | None = None,
+    format: str = "json",
+) -> dict[str, Any]:
+    """Resolve references and report metadata matches/mismatches as data."""
+    if format not in ("json", "markdown"):
+        return _fail(
+            ConfigurationError(
+                f"unknown verify format {format!r}; expected json or markdown"
+            )
+        )
+    if from_file and identifiers:
+        return _fail(
+            ConfigurationError("give identifiers or from_file, not both")
+        )
+    try:
+        references = (
+            verify.load_references(from_file)
+            if from_file
+            else [
+                verify.reference_from_identifier(value)
+                for value in (identifiers or ())
+            ]
+        )
+    except ResearcherError as exc:
+        return _fail(exc)
+    if not references:
+        return _fail(
+            ConfigurationError(
+                "verify needs identifiers [...] or from_file 'FILE' "
+                "(.bib/.json/.jsonl)"
+            )
+        )
+    try:
+        report = verify.verify_references(
+            references, settings=_settings(), sources=sources
+        )
+    except ResearcherError as exc:
+        return _fail(exc)
+    payload = _ok(format=format, **report.to_dict())
+    if format == "markdown":
+        payload["text"] = _render_verification_markdown(report)
+    return payload
 
 
 def _tool_handoff(
@@ -2179,10 +2303,9 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
     ) -> dict:
         """Search papers across sources; merged, deduped, paged.
 
-        ``max_results`` caps each source; ``limit``/``offset`` page the merged
-        set (default 10). ``detail``: summary|compact|full; ``fields`` projects
-        keys. Pass concepts (not query) for concept groups. Reply reports
-        summary, kept, has_more, next_offset and per-source errors.
+        max_results caps each source; limit/offset page the merged set.
+        detail: summary|compact|full; fields projects keys. Use concepts, not
+        query, for concept groups. Reports summary, kept, has_more, next_offset.
         """
         return _tool_search(
             query,
@@ -2285,7 +2408,7 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
     def report(
         kind: Literal[
             "matrix", "synthesis", "screening", "prisma", "saturation",
-            "vocabulary", "screen_summary",
+            "vocabulary", "verify", "screen_summary",
         ],
         identifiers: list[str] | None = None,
         query: str | None = None,
@@ -2309,12 +2432,8 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         by: list[str] | None = None,
         top_buckets: int = 10,
     ) -> dict:
-        """Report from ids/query/from_file/workspace: matrix, synthesis
-        (style cross-tab|themes, themes, labels, dimension), screening,
-        prisma or saturation (workspace only), or vocabulary (label defaults
-        core, [] for all; references; top). Check screening.ready first;
-        require_screening refuses an unscreened set.
-        """
+        """Render matrix, synthesis, screening, prisma, saturation,
+        vocabulary or verify reports; workspace kinds read a workspace."""
         return _tool_report(
             kind,
             identifiers=identifiers,

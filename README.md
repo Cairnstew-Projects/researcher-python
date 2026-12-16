@@ -1067,19 +1067,19 @@ The Nix package enables all runtime extras (`mcp` and `pdf`) by default, so
 | `references` | works the given paper cites | `citation.references` |
 | `citations` | works that cite the given paper | `citation.citations` |
 | `download_pdf` | fetch the open-access PDF | `download.download_pdf` |
-| `bibliography` | render BibTeX / RIS / CSL-JSON | `format.render_*` |
+| `bibliography` | render BibTeX / RIS / CSL-JSON or in-text Harvard citations | `format.render_*` |
 | `web_search` | Stack Overflow / Reddit records | `web_sources.web_search` |
 | `screen` | set labels / notes on a saved set or workspace; accepts a batch | `screening.apply_updates` |
 | `prescreen` | flag obvious exclusions by rule (report by default) | `screening.prescreen` |
 | `snowball` | expand the core set through the citation graph | `snowball.expand` |
 | `handoff` | write a versioned bundle for `paper-handler` (included records only) | `handoff.build_handoff` |
-| `report` | one report tool: `kind=` matrix, synthesis, screening or prisma | `matrix.*` / `prisma.prisma_report` |
+| `report` | one report tool: `kind=` matrix, synthesis, screening, prisma, saturation, vocabulary or verify | `matrix.*` / `prisma.prisma_report` / `verify.*` |
 | `extract_text` | plain text of a local PDF | `extract.extract_text` |
 | `find_quotes` | page-anchored quotes from a PDF | `extract.find_quotes` |
 
-**One report tool, four kinds.** `report(kind=...)` replaces the separate
-`matrix`, `synthesis`, `screen_summary` and `prisma` tools (and `screen`
-replaces the duplicate `label` tool):
+**One report tool, one kind at a time.** `report(kind=...)` replaces the separate
+`matrix`, `synthesis`, `screen_summary`, `prisma` and verification tools (and
+`screen` replaces the duplicate `label` tool):
 
 | `kind` | Inputs | Output |
 |---|---|---|
@@ -1089,6 +1089,7 @@ replaces the duplicate `label` tool):
 | `kind="prisma"` | `workspace` only, `format` (`json`\|`markdown`) | identified → deduped → screened → included |
 | `kind="vocabulary"` | ids / query / `from_file` / `workspace`, `label` (default `core`, `[]` for all), `references`, `top`, `format` (`json`\|`markdown`) | ranked next-round keyword candidates from the selected set |
 | `kind="saturation"` | `workspace` only, `threshold` (default `0.05`), `format` (`json`\|`markdown`) | per-round deltas + new-record ratio and a heuristic saturation signal |
+| `kind="verify"` | `identifiers` / `from_file` (`.bib`/`.json`/`.jsonl`), `sources`, `format` (`json`\|`markdown`) | resolve each reference and report verified / metadata-mismatch / not-found / unverifiable / source-error |
 
 `screen_summary` is accepted as an alias for `screening`. A kind-specific
 argument used with the wrong kind is a `ConfigurationError`, not a silent
