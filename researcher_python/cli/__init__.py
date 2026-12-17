@@ -418,7 +418,7 @@ def build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------- #
 
 #: Formats that render a citation list, and ``table`` as the terminal view.
-_CITE_FORMATS = ("table", "json", "jsonl", "harvard", "bibtex", "ris", "csl")
+_CITE_FORMATS = ("table", "markdown", "json", "jsonl", "harvard", "bibtex", "ris", "csl")
 
 #: Formats that render a *bibliographic reference list* (no table/JSONL views).
 _BIB_FORMATS = ("harvard", "bibtex", "ris", "csl")

@@ -344,7 +344,7 @@ python -m researcher_python extract downloads/paper.pdf --pages 5-9
 take `--format` (table/json/jsonl/markdown/harvard/bibtex/ris/csl where
 applicable), and `--out FILE` where the command writes a document.
 
-`search` accepts `--format {table,json,jsonl,harvard,bibtex,ris,csl}` and
+`search` accepts `--format {table,markdown,json,jsonl,harvard,bibtex,ris,csl}` and
 `--out FILE` (combining `--out` with `table` is a usage error). `--log-level
 {DEBUG,INFO,WARNING,ERROR}` and `--version` are global.
 

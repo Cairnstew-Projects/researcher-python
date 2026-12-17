@@ -492,6 +492,43 @@ def make_paper(**kwargs: object) -> Paper:
 # -- search ----------------------------------------------------------------
 
 
+def test_search_markdown_is_a_paste_ready_table(
+    world: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    BEHAVIOUR["alpha"] = {
+        "search_results": [
+            make_paper(
+                year=2021,
+                title="Pipes | and\nnewlines",
+                doi="10.1/x",
+                authors=[Author(name="Ada Lovelace"), Author(name="Alan Turing")],
+            )
+        ]
+    }
+
+    assert main(
+        ["search", "q", "--source", "alpha", "--format", "markdown"]
+    ) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "| year | author | title | sources | id |"
+    assert lines[1] == "| --- | --- | --- | --- | --- |"
+    assert lines[2] == (
+        "| 2021 | Ada Lovelace et al. | Pipes \\| and newlines | alpha | 10.1/x |"
+    )
+
+
+def test_citation_lists_accept_the_markdown_format() -> None:
+    parser = build_parser()
+    for argv in (
+        ["search", "q"],
+        ["references", "10.1/a"],
+        ["citations", "10.1/a"],
+    ):
+        args = parser.parse_args([*argv, "--format", "markdown"])
+        assert args.format == "markdown"
+
+
 def test_search_table_shape_and_stderr_summary(
     world: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
