@@ -66,10 +66,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub-hosted macOS runners are occasionally unavailable and a queued
-        # macOS leg can be cancelled before assignment. Keep macOS validation
-        # on master pushes and manual runs; PRs stay on Ubuntu.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        # GitHub-hosted macOS runners are unavailable here: queued legs are
+        # cancelled before assignment. Run the macOS leg on manual dispatch so
+        # pulls and pushes stay green on Ubuntu; verify macOS deliberately.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
