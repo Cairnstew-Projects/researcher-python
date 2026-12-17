@@ -597,6 +597,30 @@ def _search_table(papers: list[Paper]) -> str:
     return _table(["YEAR", "AUTHOR", "TITLE", "SOURCES", "ID"], rows)
 
 
+def _md_cell(value: Any) -> str:
+    """Make a value safe inside a Markdown table cell."""
+    text = _line(value)
+    return text.replace("\\", "\\\\").replace("|", "\\|") if text else ""
+
+
+def _search_markdown(papers: list[Paper]) -> str:
+    """The result list as a paste-ready Markdown table."""
+    lines = [
+        "| year | author | title | sources | id |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for paper in papers:
+        cells = [
+            "" if paper.year is None else str(paper.year),
+            _first_author(paper),
+            paper.title,
+            ", ".join(paper.sources),
+            _best_id(paper),
+        ]
+        lines.append("| " + " | ".join(_md_cell(cell) for cell in cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
 # ---------------------------------------------------------------------- #
 # get
 # ---------------------------------------------------------------------- #
@@ -673,6 +697,7 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
 
 #: Renderers shared by every subcommand that emits a citation list.
 _CITE_RENDERERS = {
+    "markdown": lambda papers, **_kw: _search_markdown(papers),
     # Only Harvard has an "Available at ... (Accessed: ...)" line, so only it
     # takes the access date; the other three renderers take papers only.
     "harvard": lambda papers, **kw: bib.render_harvard(
