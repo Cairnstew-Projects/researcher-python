@@ -240,3 +240,26 @@ class TestMissingDependency:
 
         _install_pypdf(monkeypatch, type("m", (), {"PdfReader": lambda p: MixedReader()}))
         assert extract.iter_pages("mixed.pdf") == [(1, "good text"), (2, "")]
+
+
+class TestCliQuotesPages:
+    def test_extract_quotes_honours_pages(self, stub_reader, capsys) -> None:
+        import json
+
+        from researcher_python.cli import main
+
+        stub_reader(
+            [
+                "Agents on page one.",
+                "Agents on page two.",
+                "Agents on page three.",
+            ]
+        )
+        code = main(
+            ["extract", "fake.pdf", "--quotes", "--terms", "agents", "--pages", "1"]
+        )
+        captured = capsys.readouterr()
+        payload = json.loads(captured.out)
+
+        assert code == 0
+        assert [quote["page"] for quote in payload[0]["quotes"]] == [1]
