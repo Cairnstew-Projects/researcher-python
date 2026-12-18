@@ -3,7 +3,7 @@
 **Doc grounding:** §2.2 and §7.2 — themes down the side, sources across the
 top, cells hold brief notes/quotes/page numbers, plus a synthesis column for
 the author's critical voice (empty cells are fine).
-**Status:** planned, not implemented. **Size:** M. **Depends on:** none.
+**Status:** landed (implemented). **Size:** M. **Depends on:** none.
 
 ## Value
 

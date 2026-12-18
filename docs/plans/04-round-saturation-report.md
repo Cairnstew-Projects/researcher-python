@@ -3,7 +3,7 @@
 **Doc grounding:** §2 (*"stop when a round stops surfacing materially new
 sources, terms or understanding"*), §10 round 4 (saturation declared from one
 new seam plus corroborations).
-**Status:** planned, not implemented. **Size:** M. **Depends on:** 03 for the
+**Status:** landed (implemented). **Size:** M. **Depends on:** 03 for the
 new-terms column (the report must work without it).
 
 ## Value

@@ -3,7 +3,7 @@
 **Doc grounding:** §9.2 (*"sources located with GenAI assistance must be
 independently verified"*), §1.5 (credibility/suitability; reference list
 composition).
-**Status:** planned, not implemented. **Size:** M. **Depends on:** none.
+**Status:** landed (implemented). **Size:** M. **Depends on:** none.
 
 ## Value
 

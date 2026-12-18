@@ -3,7 +3,7 @@
 **Doc grounding:** §2 (refined keywords are mined from reading; stop at
 saturation), §10 round 2 (*"the titles of what a field cites are the field's
 own vocabulary"*).
-**Status:** planned, not implemented. **Size:** M. **Depends on:** none
+**Status:** landed (implemented). **Size:** M. **Depends on:** none
 (04 reuses its output).
 
 ## Value

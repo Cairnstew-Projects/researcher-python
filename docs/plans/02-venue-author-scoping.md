@@ -3,7 +3,7 @@
 **Doc grounding:** §1.4 (indexing databases identify journals and key authors),
 §10 round 3 (*"discipline-scoped venue namespace returned the right
 literature"*).
-**Status:** planned, not implemented. **Size:** M. **Depends on:** none.
+**Status:** landed (implemented). **Size:** M. **Depends on:** none.
 
 ## Value
 

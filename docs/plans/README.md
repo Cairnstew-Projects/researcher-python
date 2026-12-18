@@ -3,18 +3,21 @@
 These plans cover the ten feature recommendations derived from the research-methods
 reference. Each plan is scoped so it can be implemented and verified on its own.
 
-| # | Plan | Doc grounding | Size | Depends on |
-|---|------|---------------|------|------------|
-| 01 | [Concept-group query builder](01-concept-query-builder.md) | §1.2, §1.3, §10 | L | — |
-| 02 | [Venue / author scoping](02-venue-author-scoping.md) | §1.4, §10 | M | — |
-| 03 | [Vocabulary mining](03-vocabulary-mining.md) | §2, §10 | M | — |
-| 04 | [Round delta / saturation report](04-round-saturation-report.md) | §2, §10 | M | 03 (new-terms column) |
-| 05 | [Reference verification](05-reference-verification.md) | §9.2, §1.5 | M | — |
-| 06 | [Extraction template scaffold](06-extraction-template.md) | §3 | S | — |
-| 07 | [Themed synthesis matrix](07-themed-synthesis-matrix.md) | §2.2, §7.2 | M | — |
-| 08 | [Source composition report](08-source-composition-report.md) | §1.5, §7.3 | S | — |
-| 09 | [Age-adjusted citation sort/filter](09-age-adjusted-citations.md) | §10 | S | — |
-| 10 | [In-text citation lookup + outline scaffold](10-citation-lookup-and-outline.md) | §1.6, §9.1, §7.4, §8 | S–M | — |
+All ten plans have landed and are covered by the offline suite; the table
+remains the design record.
+
+| # | Plan | Doc grounding | Size | Depends on | Status |
+|---|------|---------------|------|------------|--------|
+| 01 | [Concept-group query builder](01-concept-query-builder.md) | §1.2, §1.3, §10 | L | — | landed |
+| 02 | [Venue / author scoping](02-venue-author-scoping.md) | §1.4, §10 | M | — | landed |
+| 03 | [Vocabulary mining](03-vocabulary-mining.md) | §2, §10 | M | — | landed |
+| 04 | [Round delta / saturation report](04-round-saturation-report.md) | §2, §10 | M | 03 (new-terms column) | landed |
+| 05 | [Reference verification](05-reference-verification.md) | §9.2, §1.5 | M | — | landed |
+| 06 | [Extraction template scaffold](06-extraction-template.md) | §3 | S | — | landed |
+| 07 | [Themed synthesis matrix](07-themed-synthesis-matrix.md) | §2.2, §7.2 | M | — | landed |
+| 08 | [Source composition report](08-source-composition-report.md) | §1.5, §7.3 | S | — | landed |
+| 09 | [Age-adjusted citation sort/filter](09-age-adjusted-citations.md) | §10 | S | — | landed |
+| 10 | [In-text citation lookup + outline scaffold](10-citation-lookup-and-outline.md) | §1.6, §9.1, §7.4, §8 | S–M | — | landed |
 
 ## Cross-cutting rules for every plan
 
