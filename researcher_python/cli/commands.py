@@ -1847,6 +1847,7 @@ def cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
                 quotes = extract.find_quotes(
                     path,
                     terms=args.terms,
+                    pages=args.pages,
                     window=args.window,
                     limit=args.limit,
                 )
