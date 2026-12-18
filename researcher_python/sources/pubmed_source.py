@@ -311,7 +311,8 @@ class PubMedSource(Source):
         # not as a 400 from the API.
         self._email = self.settings.require("email")
         self._api_key = self.settings.ncbi_api_key
-        self._configure_entrez()
+        with _ENTREZ_LOCK:
+            self._configure_entrez()
 
     def _configure_entrez(self) -> None:
         """Point the process-global Bio.Entrez config at this instance."""

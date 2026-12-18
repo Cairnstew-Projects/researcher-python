@@ -25,6 +25,7 @@ _SECRET_FIELDS = (
     "openalex_api_key",
     "ncbi_api_key",
     "stackexchange_key",
+    "reddit_client_id",
     "reddit_client_secret",
 )
 
@@ -155,13 +156,20 @@ class Settings:
         logs while leaving the diagnostic text readable.
         """
         rendered = str(text)
+        needles: set[str] = set()
         for field in _SECRET_FIELDS:
             value = getattr(self, field)
             if not value:
                 continue
-            for needle in {value, quote(value, safe=""), quote_plus(value)}:
-                if needle:
-                    rendered = rendered.replace(needle, "***")
+            needles.update(
+                needle
+                for needle in (value, quote(value, safe=""), quote_plus(value))
+                if needle
+            )
+        # Longest first so a secret containing another secret (or its encoded
+        # form) is not partially leaked by replacing the shorter value first.
+        for needle in sorted(needles, key=len, reverse=True):
+            rendered = rendered.replace(needle, "***")
         return rendered
 
 

@@ -222,13 +222,16 @@ def load_papers(path: str | os.PathLike[str]) -> list[Paper]:
     target = Path(path)
     try:
         text = target.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise ConfigurationError(f"cannot read {path}: {exc}") from exc
     if not text.strip():
         return []
-    if target.suffix.lower() == ".jsonl":
-        return from_jsonl(io.StringIO(text))
-    return from_json(io.StringIO(text))
+    try:
+        if target.suffix.lower() == ".jsonl":
+            return from_jsonl(io.StringIO(text))
+        return from_json(io.StringIO(text))
+    except ExportError as exc:
+        raise ConfigurationError(f"cannot read {path}: {exc}") from exc
 
 
 def _check_version(payload: Mapping[str, Any]) -> None:
