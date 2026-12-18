@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +38,7 @@ from typing import Any
 
 from . import __version__, export, matrix
 from . import format as bib
+from ._io import write_text_atomic as _atomic_text
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, WorkspaceError
 from .models import TRIAGE_LABELS, Paper
@@ -79,22 +79,6 @@ def _now() -> str:
 
 def _squash(value: Any) -> str:
     return " ".join(str(value or "").split())
-
-
-def _atomic_text(path: Path, text: str) -> None:
-    """Write text via a sibling temp file, then ``os.replace``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-    )
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
 
 
 def _resolve_source(

@@ -26,12 +26,17 @@ from __future__ import annotations
 import json
 import os
 import re
-import unicodedata
 from collections.abc import Iterable
 from typing import Any, TextIO
 
-from .errors import ExportError
-from .export import _atomic_text, _label
+from ._format_common import (
+    brace_safe as _brace_safe,
+    family_name as _family,
+    fold_ascii as _fold,
+    squash as _squash,
+    unique_key as _unique_key,
+    write_export as _write,
+)
 from .ids import normalize_title
 from .models import Author, Paper
 
@@ -126,41 +131,12 @@ _KEY_STRIP = re.compile(r"[^a-z0-9]+")
 _PAGE_SPLIT = re.compile(r"\s*[-\u2013\u2014]\s*")
 
 
-def _squash(value: Any) -> str:
-    """Collapse whitespace and coerce to ``str`` (``""`` for ``None``)."""
-    if value is None:
-        return ""
-    return " ".join(str(value).split())
-
-
-def _fold(value: Any) -> str:
-    """ASCII-fold ``value`` (a BibTeX key may not carry accents)."""
-    text = _squash(value)
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-
-
-def _brace_safe(value: Any) -> str:
-    """A field value with braces removed, so it cannot unbalance an entry."""
-    return _squash(value).replace("{", "").replace("}", "")
-
-
 def _entry_type(work_type: str, table: tuple[tuple[str, str], ...], default: str) -> str:
     needle = _squash(work_type).lower()
     for token, mapped in table:
         if token in needle:
             return mapped
     return default
-
-
-def _family(name: str) -> str:
-    """Best-effort family name from a display name (``"Family, Given"`` kept)."""
-    text = _squash(name)
-    if not text:
-        return ""
-    if "," in text:
-        return text.split(",", 1)[0].strip()
-    parts = text.split()
-    return parts[-1] if parts else ""
 
 
 def _given(name: str) -> str:
@@ -387,24 +363,6 @@ def csl_item(paper: Paper) -> dict[str, Any]:
 # ---------------------------------------------------------------------- #
 
 
-def _unique_key(base: str, used: set[str]) -> str:
-    """``base``, then ``basea``/``baseb``/... so a document never repeats a key."""
-    if base not in used:
-        used.add(base)
-        return base
-    for index in range(26):
-        candidate = f"{base}{chr(ord('a') + index)}"
-        if candidate not in used:
-            used.add(candidate)
-            return candidate
-    counter = 1
-    while f"{base}{counter}" in used:
-        counter += 1
-    chosen = f"{base}{counter}"
-    used.add(chosen)
-    return chosen
-
-
 def bibtex_pairs(papers: Iterable[Paper]) -> list[tuple[Paper, str, str]]:
     """``(paper, unique key, rendered entry)`` for every record, in order.
 
@@ -470,14 +428,6 @@ def to_ris(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> No
 def to_csl_json(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> None:
     """Write :func:`render_csl_json` to a path or an open file object."""
     _write(render_csl_json(papers), dest)
-
-
-def _write(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
-    try:
-        with _atomic_text(dest) as handle:
-            handle.write(text)
-    except OSError as exc:
-        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
 
 
 # ---------------------------------------------------------------------- #

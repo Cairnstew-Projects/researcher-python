@@ -150,6 +150,22 @@ def test_query_params_omit_key_when_unconfigured() -> None:
     assert "key" not in source.query_params("q", "votes", 1, 10)
 
 
+def test_transport_error_message_redacts_the_api_key() -> None:
+    source = StackExchangeSource(Settings(stackexchange_key="super-secret"))
+
+    class Boom:
+        def get(self, *_args: Any, **_kwargs: Any) -> Any:
+            raise source._requests.ConnectionError(
+                "failed https://api.stackexchange.com/2.3/search?key=super-secret"
+            )
+
+    source._session = Boom()  # type: ignore[assignment]
+    with pytest.raises(SourceError) as excinfo:
+        source._get("/search", {})
+    assert "super-secret" not in str(excinfo.value)
+    assert "***" in str(excinfo.value)
+
+
 def test_search_parses_one_page_and_stops_when_done(monkeypatch: pytest.MonkeyPatch) -> None:
     payload = load_fixture()
     payload = {**payload, "has_more": False}

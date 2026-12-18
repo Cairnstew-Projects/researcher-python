@@ -93,3 +93,11 @@ def test_rate_limit_error_carries_retry_after() -> None:
     assert error.source == "crossref"
     assert str(error) == "throttled"
     assert isinstance(error, SourceError)
+
+
+@pytest.mark.parametrize("value", [-1.0, float("nan"), float("inf")])
+def test_unusable_retry_after_values_are_ignored(value: float) -> None:
+    from researcher_python._retry import retry_after
+
+    error = RateLimitError("crossref", "throttled", retry_after=value)
+    assert retry_after(error) is None

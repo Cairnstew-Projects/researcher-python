@@ -157,7 +157,10 @@ class RedditSource(WebSource):
     ) -> None:
         super().__init__(settings, timeout=timeout, **kwargs)
         #: Subreddit scope (``restrict_sr`` + ``sr``); "" searches everywhere.
-        self.subreddit = (subreddit or "").strip().lstrip("r/")
+        scoped = (subreddit or "").strip()
+        if scoped[:2].lower() == "r/":
+            scoped = scoped[2:]
+        self.subreddit = scoped
         self.time_range = (
             time_range if time_range in REDDIT_TIME_RANGES else "all"
         )
@@ -196,7 +199,9 @@ class RedditSource(WebSource):
             )
         except self._requests.RequestException as exc:
             raise SourceError(
-                self.name, f"reddit token request failed: {exc}", cause=exc
+                self.name,
+                f"reddit token request failed: {self.settings.redact(str(exc))}",
+                cause=exc,
             ) from exc
         try:
             body = response.json()

@@ -55,6 +55,11 @@ def test_theme_parsing_and_files(tmp_path: Path) -> None:
     assert load_themes_file(file)[0].name == "Safety"
     file.write_text(json.dumps({"Governance": ["transparency"]}))
     assert load_themes_file(file)[0].terms == ("transparency",)
+    file.write_text(json.dumps({"Governance": "transparency"}))
+    assert load_themes_file(file)[0].terms == ("transparency",)
+    file.write_text(json.dumps({"Governance": 42}))
+    with pytest.raises(ConfigurationError):
+        load_themes_file(file)
     file.write_text("{not json")
     with pytest.raises(ConfigurationError):
         load_themes_file(file)

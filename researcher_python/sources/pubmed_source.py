@@ -30,6 +30,7 @@ before any request is made rather than as a 400 from the API.
 from __future__ import annotations
 
 import re
+import threading
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -52,6 +53,11 @@ __all__ = ["PubMedSource", "map_entrez_error", "parse_pubmed_article"]
 #: NCBI: 3 requests/s keyless, 10 requests/s with ``RESEARCHER_NCBI_API_KEY``.
 _KEYLESS_INTERVAL = 1.0 / 3.0
 _KEYED_INTERVAL = 0.1
+
+#: ``Bio.Entrez`` stores email/tool/api_key process-globally, so two source
+#: instances would otherwise silently use each other's configuration.  Every
+#: request re-applies this instance's values while holding this lock.
+_ENTREZ_LOCK = threading.Lock()
 
 _MONTHS = {
     "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
@@ -303,10 +309,16 @@ class PubMedSource(Source):
         self._entrez = require_dependency("Bio.Entrez", self.name)
         # NCBI requires tool + email on every request; fail on construction,
         # not as a 400 from the API.
-        self._entrez.email = self.settings.require("email")
+        self._email = self.settings.require("email")
+        self._api_key = self.settings.ncbi_api_key
+        with _ENTREZ_LOCK:
+            self._configure_entrez()
+
+    def _configure_entrez(self) -> None:
+        """Point the process-global Bio.Entrez config at this instance."""
+        self._entrez.email = self._email
         self._entrez.tool = "researcher-python"
-        if self.settings.ncbi_api_key:
-            self._entrez.api_key = self.settings.ncbi_api_key
+        self._entrez.api_key = self._api_key
 
     @property
     def default_interval(self) -> float:
@@ -317,14 +329,16 @@ class PubMedSource(Source):
     def _call(self, fn: Any, **kwargs: Any) -> Any:
         """Run one Entrez call and return its raw body; classify any failure."""
         self.wait()
-        try:
-            handle = fn(**kwargs)
+        with _ENTREZ_LOCK:
+            self._configure_entrez()
             try:
-                return handle.read()
-            finally:
-                handle.close()
-        except Exception as exc:  # noqa: BLE001 - classified, then re-raised
-            raise map_entrez_error(self.name, exc) from exc
+                handle = fn(**kwargs)
+                try:
+                    return handle.read()
+                finally:
+                    handle.close()
+            except Exception as exc:  # noqa: BLE001 - classified, then re-raised
+                raise map_entrez_error(self.name, exc) from exc
 
     def _parse(self, data: Any) -> ET.Element:
         if isinstance(data, str):

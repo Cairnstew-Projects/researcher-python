@@ -13,10 +13,21 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 from .errors import ConfigurationError
 
 __all__ = ["Settings", "load_settings"]
+
+#: Settings whose values are credentials and must never appear in messages.
+_SECRET_FIELDS = (
+    "semantic_scholar_api_key",
+    "openalex_api_key",
+    "ncbi_api_key",
+    "stackexchange_key",
+    "reddit_client_id",
+    "reddit_client_secret",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +146,31 @@ class Settings:
                 f"setting {name!r} is required; export {env_name} first"
             )
         return str(value)
+
+    def redact(self, text: str) -> str:
+        """Replace configured credential values in ``text`` with ``***``.
+
+        Transport libraries sometimes include the prepared request URL in an
+        exception message, and several APIs here carry their key in that URL.
+        Screening those messages through this helper keeps credentials out of
+        logs while leaving the diagnostic text readable.
+        """
+        rendered = str(text)
+        needles: set[str] = set()
+        for field in _SECRET_FIELDS:
+            value = getattr(self, field)
+            if not value:
+                continue
+            needles.update(
+                needle
+                for needle in (value, quote(value, safe=""), quote_plus(value))
+                if needle
+            )
+        # Longest first so a secret containing another secret (or its encoded
+        # form) is not partially leaked by replacing the shorter value first.
+        for needle in sorted(needles, key=len, reverse=True):
+            rendered = rendered.replace(needle, "***")
+        return rendered
 
 
 #: Environment variable names read by :func:`load_settings`.

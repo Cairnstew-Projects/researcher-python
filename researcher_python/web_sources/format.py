@@ -31,12 +31,17 @@ import datetime as _dt
 import json
 import os
 import re
-import unicodedata
 from collections.abc import Iterable
 from typing import Any, TextIO
 
-from ..errors import ExportError
-from ..export import _atomic_text, _label
+from .._format_common import (
+    brace_safe as _brace_safe,
+    family_name as _family,
+    fold_ascii as _fold,
+    squash as _squash,
+    unique_key as _unique_key,
+    write_export as _write,
+)
 from .base import WebResult
 
 __all__ = [
@@ -92,32 +97,6 @@ CSL_WEB_TYPE = "webpage"
 # ---------------------------------------------------------------------- #
 # Helpers
 # ---------------------------------------------------------------------- #
-
-
-def _squash(value: Any) -> str:
-    if value is None:
-        return ""
-    return " ".join(str(value).split())
-
-
-def _fold(value: Any) -> str:
-    text = _squash(value)
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-
-
-def _brace_safe(value: Any) -> str:
-    return _squash(value).replace("{", "").replace("}", "")
-
-
-def _family(name: str) -> str:
-    """Best-effort family word from a display name or username."""
-    text = _squash(name)
-    if not text:
-        return ""
-    if "," in text:
-        return text.split(",", 1)[0].strip()
-    parts = text.split()
-    return parts[-1] if parts else ""
 
 
 def _date_parts(epoch: int | None) -> tuple[int, int, int] | None:
@@ -316,24 +295,6 @@ def _accessed_parts(accessed: str | tuple[int, int, int]) -> tuple[int, int, int
 # ---------------------------------------------------------------------- #
 
 
-def _unique_key(base: str, used: set[str]) -> str:
-    """``base``, then ``basea``/``baseb``/... so a document never repeats a key."""
-    if base not in used:
-        used.add(base)
-        return base
-    for index in range(26):
-        candidate = f"{base}{chr(ord('a') + index)}"
-        if candidate not in used:
-            used.add(candidate)
-            return candidate
-    counter = 1
-    while f"{base}{counter}" in used:
-        counter += 1
-    chosen = f"{base}{counter}"
-    used.add(chosen)
-    return chosen
-
-
 def render_web_bibtex(
     results: Iterable[WebResult],
     *,
@@ -400,11 +361,3 @@ def web_to_csl_json(
 ) -> None:
     """Write :func:`render_web_csl_json` to a path or an open file object."""
     _write(render_web_csl_json(results, accessed=accessed), dest)
-
-
-def _write(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
-    try:
-        with _atomic_text(dest) as handle:
-            handle.write(text)
-    except OSError as exc:
-        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc

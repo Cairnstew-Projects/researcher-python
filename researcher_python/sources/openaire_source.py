@@ -57,16 +57,37 @@ _RESULT_TYPE_CHOICES = ("publication", "dataset", "other")
 
 
 def _first(value: Any) -> Any:
-    """OpenAIRE wraps most fields in a single-key object; unwrap one level."""
-    if isinstance(value, dict):
-        for key in ("$", "content", "value"):
-            if key in value:
-                return _first(value[key])
-        for nested in value.values():
-            return _first(nested)
-    if isinstance(value, list):
-        return _first(value[0]) if value else None
-    return value
+    """OpenAIRE wraps most fields in a single-key object; unwrap it.
+
+    Iterative rather than recursive: the payload is external JSON, and a
+    deeply nested wrapper must return ``None`` instead of exhausting the
+    interpreter stack.
+    """
+    seen: set[int] = set()
+    while True:
+        if isinstance(value, dict):
+            marker = id(value)
+            if marker in seen:
+                return None
+            seen.add(marker)
+            for key in ("$", "content", "value"):
+                if key in value:
+                    value = value[key]
+                    break
+            else:
+                if not value:
+                    return None
+                value = next(iter(value.values()))
+        elif isinstance(value, list):
+            marker = id(value)
+            if marker in seen:
+                return None
+            seen.add(marker)
+            if not value:
+                return None
+            value = value[0]
+        else:
+            return value
 
 
 def _all(value: Any) -> list[Any]:
@@ -95,15 +116,22 @@ def _raw_list(value: Any) -> list[Any]:
     ``pid`` is a list of objects carrying both a scheme tag and a value, so
     unwrapping would discard the tag and leave nothing to read the value with.
     """
+    seen: set[int] = set()
+    while isinstance(value, dict):
+        marker = id(value)
+        if marker in seen:
+            return []
+        seen.add(marker)
+        for key in ("$", "content"):
+            if key in value:
+                value = value[key]
+                break
+        else:
+            return [value]
     if value is None:
         return []
     if isinstance(value, list):
         return list(value)
-    if isinstance(value, dict):
-        for key in ("$", "content"):
-            if key in value:
-                return _raw_list(value[key])
-        return [value]
     return [value]
 
 
@@ -151,7 +179,7 @@ def parse_openaire_result(result: Any) -> Paper:
             )
     paper.authors = authors
 
-    accepted = _text(record.get("dateofacceptance")) or _text(record.get("dateofacceptance"))
+    accepted = _text(record.get("dateofacceptance"))
     paper.published = accepted
     parsed_year = year_from_date(accepted)
     paper.year = parsed_year

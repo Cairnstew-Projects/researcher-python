@@ -23,9 +23,9 @@ record names its ``index`` (JSON) or ``line`` (JSONL).
 
 from __future__ import annotations
 
+import io
 import json
 import os
-import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -33,7 +33,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
 
-from .errors import ExportError
+from ._io import atomic_text as _atomic_text
+from ._io import is_path as _is_path
+from ._io import label as _label
+from .errors import ConfigurationError, ExportError
 from .models import Paper
 
 __all__ = [
@@ -41,6 +44,7 @@ __all__ = [
     "Envelope",
     "from_json",
     "from_jsonl",
+    "load_papers",
     "read_envelope",
     "to_json",
     "to_jsonl",
@@ -209,6 +213,27 @@ def from_jsonl(src: str | os.PathLike[str] | TextIO) -> list[Paper]:
     return papers
 
 
+def load_papers(path: str | os.PathLike[str]) -> list[Paper]:
+    """Read a saved result file by suffix (JSON envelope or JSONL stream).
+
+    An empty file yields no records; an unreadable or malformed file is a
+    :class:`ConfigurationError` because the caller supplied a bad input path.
+    """
+    target = Path(path)
+    try:
+        text = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise ConfigurationError(f"cannot read {path}: {exc}") from exc
+    if not text.strip():
+        return []
+    try:
+        if target.suffix.lower() == ".jsonl":
+            return from_jsonl(io.StringIO(text))
+        return from_json(io.StringIO(text))
+    except ExportError as exc:
+        raise ConfigurationError(f"cannot read {path}: {exc}") from exc
+
+
 def _check_version(payload: Mapping[str, Any]) -> None:
     if "schema_version" not in payload:
         raise ExportError(
@@ -257,42 +282,6 @@ def _coerce(entry: Any, where: str) -> Paper:
 def _now_utc() -> str:
     """UTC timestamp in ISO-8601 with a trailing ``Z``."""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def _is_path(value: Any) -> bool:
-    return isinstance(value, (str, os.PathLike))
-
-
-def _label(value: Any) -> str:
-    return os.fspath(value) if _is_path(value) else "<stream>"
-
-
-@contextmanager
-def _atomic_text(dest: Any) -> Iterator[TextIO]:
-    """Yield a writable handle; a path is written to a sibling temp file first."""
-    if _is_path(dest):
-        path = Path(os.fspath(dest))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # mkstemp gives a unique name even when two writers share a directory;
-        # a PID suffix would not.
-        fd, temp_name = tempfile.mkstemp(
-            dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-        )
-        temp = Path(temp_name)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                yield handle
-            os.replace(temp, path)
-        except BaseException:
-            temp.unlink(missing_ok=True)
-            raise
-        return
-
-    if not hasattr(dest, "write"):
-        raise ExportError(
-            f"dest must be a path or a text file object, got {type(dest).__name__}"
-        )
-    yield dest
 
 
 @contextmanager

@@ -319,6 +319,21 @@ def test_part_file_is_removed_when_the_transfer_errors(
     assert list(tmp_path.glob("*.part")) == []
 
 
+def test_oversized_transfer_is_rejected_and_leaves_no_part_file(
+    http: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(download, "_MAX_PDF_BYTES", len(PDF_BYTES))
+    http["routes"]["example.org/direct"] = pdf_response(PDF_BYTES, PDF_BYTES)
+    paper = Paper(title="Huge", pdf_url="https://example.org/direct.pdf")
+
+    with pytest.raises(DownloadError) as excinfo:
+        download_pdf(paper, tmp_path)
+
+    assert "download limit" in str(excinfo.value)
+    assert list(tmp_path.glob("*.part")) == []
+    assert list(tmp_path.glob("*.pdf")) == []
+
+
 # -- existing files --------------------------------------------------------
 
 

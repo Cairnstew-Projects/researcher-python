@@ -257,6 +257,33 @@ def test_default_interval_reflects_api_key() -> None:
     assert keyed.default_interval == pytest.approx(0.1)  # 10 req/s
 
 
+def test_each_call_reapplies_its_own_entrez_credentials() -> None:
+    first = PubMedSource(Settings(email="first@example.com"))
+    second = PubMedSource(Settings(email="second@example.com", ncbi_api_key="k2"))
+    first._gate.min_interval = 0.0
+    second._gate.min_interval = 0.0
+    seen: list[tuple[str, str]] = []
+
+    class Handle:
+        def __init__(self, email: str, key: str) -> None:
+            self.email = email
+            self.key = key
+
+        def read(self) -> str:
+            seen.append((self.email, self.key))
+            return "ok"
+
+        def close(self) -> None:
+            pass
+
+    def call_for(source: PubMedSource) -> object:
+        return lambda **_: Handle(source._entrez.email, source._entrez.api_key)
+
+    assert first._call(call_for(first)) == "ok"
+    assert second._call(call_for(second)) == "ok"
+    assert seen == [("first@example.com", ""), ("second@example.com", "k2")]
+
+
 @pytest.mark.parametrize(
     ("key", "hint"),
     [
