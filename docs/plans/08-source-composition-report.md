@@ -2,7 +2,7 @@
 
 **Doc grounding:** §1.5 (evaluate credibility/suitability; track source-type
 composition), §7.3 (bibliography composition by source type).
-**Status:** planned, not implemented. **Size:** S. **Depends on:** none.
+**Status:** landed (implemented). **Size:** S. **Depends on:** none.
 
 ## Value
 

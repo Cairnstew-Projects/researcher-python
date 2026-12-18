@@ -2,7 +2,7 @@
 
 **Doc grounding:** §1.2 (topic → concepts → alternative terms; synonyms `OR`,
 concepts `AND`), §1.3 (field match control), §10 rounds 2–3.
-**Status:** planned, not implemented. **Size:** L. **Depends on:** none.
+**Status:** landed (implemented). **Size:** L. **Depends on:** none.
 
 ## Value
 

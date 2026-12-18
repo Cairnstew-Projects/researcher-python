@@ -2,7 +2,7 @@
 
 **Doc grounding:** §3 (extracting information from a research article — A.
 Research Question, B. Answering the RQ, C. Methodology prompts).
-**Status:** planned, not implemented. **Size:** S. **Depends on:** none.
+**Status:** landed (implemented). **Size:** S. **Depends on:** none.
 
 ## Value
 

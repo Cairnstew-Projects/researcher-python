@@ -2,7 +2,7 @@
 
 **Doc grounding:** §10 round 2 (`citations / age^0.9` plus a separate topic
 gate; citation counts are age-dependent), §1.4 Google Scholar caution.
-**Status:** planned, not implemented. **Size:** S. **Depends on:** none.
+**Status:** landed (implemented). **Size:** S. **Depends on:** none.
 
 ## Value
 

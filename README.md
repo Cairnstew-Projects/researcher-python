@@ -87,9 +87,13 @@ to get it.
 | `RESEARCHER_REDDIT_CLIENT_ID` | reddit only | OAuth app id (anonymous Reddit JSON is 403) |
 | `RESEARCHER_REDDIT_CLIENT_SECRET` | reddit only | OAuth app secret |
 | `RESEARCHER_OUTPUT_DIR` | optional | where `download` writes PDFs (default `downloads`) |
+| `RESEARCHER_HOME` | optional | root for named workspaces; relative workspace paths resolve here |
+| `RESEARCHER_WORKSPACE` | optional | default workspace when a call omits one |
+| `RESEARCHER_ENV_FILE` | optional | explicit `.env` path (e.g. for a server started outside the checkout) |
 | `RESEARCHER_LOG_LEVEL` | optional | `DEBUG`/`INFO`/`WARNING`/`ERROR` |
 | `RESEARCHER_MAX_RESULTS` | optional | per-source cap for one search (default 50) |
 | `RESEARCHER_RETRIES` | optional | extra attempts after a 429 (default 1) |
+| `RESEARCHER_TIMEOUT` | optional | per-request HTTP timeout in seconds (default 30) |
 | `RESEARCHER_ENRICH` | optional | backfill missing counts/abstracts from OpenAlex (default true) |
 
 A missing `RESEARCHER_EMAIL` does not stop the library: it only surfaces when
@@ -311,7 +315,7 @@ workspace with no log has no honest identification count.
 |---|---|
 | `sources` | registered sources, capabilities and whether each builds |
 | `info` | version, Python version, settings (secrets as set/unset) |
-| `search` | merged, deduped search; `--from`/`--to`/`--field` narrow it, `--sort score`/`--top-ratio`/`--min-score`/`--min-citations` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
+| `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
 | `get` | one record by DOI, arXiv id, PMID or ISBN |
 | `download` | fetch open-access PDFs |
 | `references` | works a paper cites |
@@ -329,7 +333,7 @@ workspace with no log has no honest identification count.
 | `snowball` | expand a core set through references/citations, ranked by link count |
 | `prisma` | PRISMA-style flow counts from the workspace log and labels |
 | `handoff` | write a versioned research bundle for `paper-handler` (included records only) |
-| `workspace` | create / inspect / log / round / export / import a workspace |
+| `workspace` | create / inspect / log / round / saturation / export / import a workspace |
 | `web-search` | Stack Overflow / Reddit records |
 | `extract` | PDF text, or page-anchored quotes |
 
@@ -340,10 +344,11 @@ python -m researcher_python web-search '"merge dicts"' --max 5 --sort votes
 python -m researcher_python extract downloads/paper.pdf --pages 5-9
 ```
 
-`search`, `references`, `citations`, `bibliography`, `matrix`, `synthesis`,
-`summary`, `screen`, `prescreen`, `snowball`, `prisma` and `web-search` all
-take `--format` (table/json/jsonl/markdown/harvard/bibtex/ris/csl where
-applicable), and `--out FILE` where the command writes a document.
+`search`, `references`, `citations`, `bibliography`, `cite`, `matrix`, `synthesis`,
+`summary`, `vocabulary`, `verify`, `prescreen`, `snowball`, `prisma` and
+`web-search` accept `--format` (table/json/jsonl/markdown/harvard/bibtex/ris/csl
+where applicable), and `--out FILE` where the command writes a document. (`screen`
+rewrites in place and takes `--out` but no `--format`.)
 
 `search` accepts `--format {table,markdown,json,jsonl,harvard,bibtex,ris,csl}` and
 `--out FILE` (combining `--out` with `table` is a usage error). `--log-level
@@ -1068,13 +1073,13 @@ The Nix package enables all runtime extras (`mcp` and `pdf`) by default, so
 | `references` | works the given paper cites | `citation.references` |
 | `citations` | works that cite the given paper | `citation.citations` |
 | `download_pdf` | fetch the open-access PDF | `download.download_pdf` |
-| `bibliography` | render BibTeX / RIS / CSL-JSON or in-text Harvard citations | `format.render_*` |
+| `bibliography` | render Harvard / BibTeX / RIS / CSL-JSON or in-text Harvard citations | `format.render_*` |
 | `web_search` | Stack Overflow / Reddit records | `web_sources.web_search` |
 | `screen` | set labels / notes on a saved set or workspace; accepts a batch | `screening.apply_updates` |
 | `prescreen` | flag obvious exclusions by rule (report by default) | `screening.prescreen` |
 | `snowball` | expand the core set through the citation graph | `snowball.expand` |
 | `handoff` | write a versioned bundle for `paper-handler` (included records only) | `handoff.build_handoff` |
-| `report` | one report tool: `kind=` matrix, synthesis, screening, prisma, saturation, vocabulary or verify | `matrix.*` / `prisma.prisma_report` / `verify.*` |
+| `report` | one report tool: `kind=` matrix, synthesis, screening, prisma, saturation, vocabulary or verify | `matrix.*` / `vocabulary.*` / `saturation.*` / `prisma.prisma_report` / `verify.*` |
 | `extract_text` | plain text of a local PDF | `extract.extract_text` |
 | `find_quotes` | page-anchored quotes from a PDF | `extract.find_quotes` |
 
@@ -1085,8 +1090,8 @@ The Nix package enables all runtime extras (`mcp` and `pdf`) by default, so
 | `kind` | Inputs | Output |
 |---|---|---|
 | `kind="matrix"` | ids / query / `from_file` / `workspace`, `columns`, `format` (`csv`\|`markdown`), `require_screening` | Literature Matrix, one row per paper |
-| `kind="synthesis"` | same inputs, `dimension` (`label`/`year`/`type`/`venue`/`open_access`) | dimension × triage-label counts + screening summary |
-| `kind="screening"` | ids / query / `from_file` / `workspace`, `by` (composition dimensions), `top_buckets` | counts per triage label + `ready`/`message`; `composition` buckets when `by` is passed |
+| `kind="synthesis"` | same inputs, `dimension` (`label`/`year`/`type`/`venue`/`open_access`), `style` (`cross-tab` default or `themes`), `themes`, `labels`, `min_theme_papers`, `top_themes` | dimension × triage-label counts + screening summary, or theme × source matrix + synthesis column |
+| `kind="screening"` | ids / query / `from_file` / `workspace`, `by` (`category`/`type`/`venue`/`year`/`access`/`label`), `top_buckets` | counts per triage label + `ready`/`message`; `composition` buckets when `by` is passed |
 | `kind="prisma"` | `workspace` only, `format` (`json`\|`markdown`) | identified → deduped → screened → included |
 | `kind="vocabulary"` | ids / query / `from_file` / `workspace`, `label` (default `core`, `[]` for all), `references`, `top`, `format` (`json`\|`markdown`) | ranked next-round keyword candidates from the selected set |
 | `kind="saturation"` | `workspace` only, `threshold` (default `0.05`), `format` (`json`\|`markdown`) | per-round deltas + new-record ratio and a heuristic saturation signal |
@@ -1198,10 +1203,11 @@ its message so the model can name the env var to set. Per-source failures in
 abort the call. Tools read `.env`/`RESEARCHER_*` via `load_settings()`, so
 configuration is honoured exactly as in the CLI.
 
-`search_papers` also takes `sort="score"`, the `min_score`/`top_ratio`
-floors and `min_citations`, and returns each record's `relevance` plus the
-`terms` scored against and the number `dropped`, with a `hint` when the set is
-empty for a guessable reason.
+`search_papers` also takes `concepts=[...]` instead of `query`, `venue`/`author`
+filters, `sort="score"` or `"age-adjusted"`, and the `min_score`/`top_ratio`/
+`min_citations`/`min_citations_per_year` floors with `as_of`; it returns each
+record's `relevance` plus the `terms` scored against and the number `dropped`,
+with a `hint` when the set is empty for a guessable reason.
 
 **Response budget.** A search reply is a *summary page* by default, not a dump:
 

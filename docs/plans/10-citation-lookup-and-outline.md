@@ -3,7 +3,7 @@
 **Doc grounding:** §1.6/§9.1 (Harvard / Cite Them Right citations, reference
 list as you go), §7.4 (literature-review report structure), §8 (research
 proposal structure, Gantt chart, risk register).
-**Status:** planned, not implemented. **Size:** S–M. **Depends on:** none.
+**Status:** landed (implemented). **Size:** S–M. **Depends on:** none.
 
 ## Value
 

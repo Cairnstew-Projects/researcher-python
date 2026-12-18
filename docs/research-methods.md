@@ -903,27 +903,28 @@ This package implements the methodology as tooling.
 
 | Research concept | In researcher-python |
 | ---------------- | -------------------- |
-| Boolean / field-scoped search; title-match vs relaxed trade-off | `search --field title\|any`; `SearchFilters` (`year_from`/`year_to`/`field`) pushed down where possible; `--from`/`--to`; README "Relevance scoring" |
-| Alternative terms, synonym coverage, vocabulary mined from reading | `researcher_python/relevance.py` lexical scoring + `top_ratio`/`min_score`; PDF quote extraction; `research-rounds` skill |
+| Boolean / field-scoped search; title-match vs relaxed trade-off | `search --field title\|any`; `SearchFilters` (`year_from`/`year_to`/`field`/`venue`/`author`) pushed down where possible; `--from`/`--to`; concept-group `--concept "a\|b"` / `--query-file` (`QueryPlan`, `boolean_query`); README "Relevance scoring" |
+| Alternative terms, synonym coverage, vocabulary mined from reading | `researcher_python/relevance.py` lexical scoring + `top_ratio`/`min_score`; `vocabulary` / `mine_vocabulary` (optionally walking `--references`); PDF quote extraction; `research-rounds` skill |
 | Multiple databases; each searches a different selection | `sources` and `sources/` adapters: `openalex`, `semantic_scholar`, `arxiv`, `crossref`, `pubmed`, opt-in `acm` (Crossref `10.1145` view) and `openaire` (grey literature/theses); `pipeline.py` merge + dedupe |
-| Search–Download–Read–Write loop; record which combination produced what | `workspace` (results, append-only search log with all params + `by_source` + `errors`, rounds, status); `search --workspace DIR`; `workspace round`; `research-rounds` skill |
+| Search–Download–Read–Write loop; record which combination produced what | `workspace` (results, append-only search log with all params + `by_source` + `errors`, rounds, status); `search --workspace DIR`; `workspace round`; `workspace saturation` (`saturation.py` round deltas, new terms and a heuristic signal); `research-rounds` skill |
 | Skim-read and split into core / general / not relevant | `Paper.label` / `exclusion_reason` / `notes`; `screen` (batch `updates`), `label` alias; `summary`; screening state persists in JSON |
 | Pre-screen obvious exclusions by rule, human judges the middle | `prescreen` (no-title, no-abstract, work type, outside-year rules; report by default, `--apply` writes `pre-screen:` exclusions) |
 | Expand literature via the citation graph ("Cited by", cited references) | `references`, `citations` (`citation.py`); `snowball` walks references/citations from the `core` set, ranks by link count; `enrich.py` fills missing metadata |
-| Citation count as signal, adjusted for age | matrix columns `citations` and `citations_per_year` (`matrix.py`); `relevance.py` and `recall.py` benchmark floors |
+| Citation count as signal, adjusted for age | matrix columns `citations` and `citations_per_year` (`matrix.py`); `search --sort age-adjusted`, `--min-citations-per-year`, `--as-of`; `relevance.py` and `recall.py` benchmark floors |
 | Literature Matrix | `matrix` (CSV/Markdown, `--columns`, `--require-screening`); `matrix.py` named column extractors |
-| Synthesis Matrix | `synthesis --dimension ...` (cross-tab dimension × screening); `matrix.py` |
-| Extracting information from a research article | `extract` (PDF text and `--quotes --terms ...` page-anchored quotes, `extract.py`); `paper-analysis` skill |
-| Harvard (Cite Them Right) referencing; reference list as you go | `bibliography` defaults to Harvard (`format.py` `render_harvard`, `harvard_entry`, `harvard_citation_map`); also BibTeX/RIS/CSL-JSON; `bibliography --from-file` for reproducibility |
-| Source-type / venue standing; grey literature and theses | work-type vocabulary (`work_types.py`) and default exclusion of grants/standards; `openaire`; matrix `type` and venue columns |
+| Synthesis Matrix | `synthesis --dimension ...` (cross-tab dimension × screening) or `--style themes` (theme × included source + synthesis column, explicit or derived themes; `matrix.py` / `themes.py`) |
+| Extracting information from a research article | `extract` (PDF text and `--quotes --terms ...` page-anchored quotes, `extract.py`); `extract --template` §3 note scaffold (`notes.py`); `paper-analysis` skill |
+| Harvard (Cite Them Right) referencing; reference list as you go | `bibliography` defaults to Harvard (`format.py` `render_harvard`, `harvard_entry`, `harvard_citation_map`); also BibTeX/RIS/CSL-JSON; `bibliography --from-file` for reproducibility; `cite` for in-text citations keyed by id/cite key (`harvard_citation_entries`) |
+| Source-type / venue standing; composition and grey literature | work-type vocabulary (`work_types.py`) and default exclusion of grants/standards; `openaire`; matrix `type` and venue columns; `summary --by category,type,venue,year,access,label` composition report (`composition_report`) |
+| Reference verification (sources located with GenAI assistance) | `verify` (`verify.py`: resolves ids or `--from-file` `.bib`/`.json`, reports verified / metadata-mismatch / not-found / unverifiable / source-error; `--fail-on`) |
 | PRISMA-style flow for a systematic-style appendix | `prisma` (identified → deduped → screened → included from workspace log + labels, Markdown/JSON) |
-| Handoff to the write-up (included records, citations, matrix, PRISMA) | `handoff` (`handoff.py`: `handoff.json`, `papers.json`, `references.bib`, `citation-map.json`, `matrix.md`, `synthesis.md`, `prisma.md`) |
+| Handoff to the write-up (included records, citations, matrix, PRISMA) | `handoff` (`handoff.py`: `handoff.json`, `papers.json`, `references.bib`, `citation-map.json`, `matrix.md`, `synthesis.md`, `prisma.md`) plus optional `--outline literature-review\|proposal\|both` (`outline.py` heading/table skeleton) |
 | Topic, research questions and synthesis judgement | human-owned: the tooling supports the search/evidence side; see `research-rounds` skill (`.opencode/skills/`) |
 
 CLI surface used by the mapping: `sources`, `info`, `search`, `get`,
-`download`, `references`, `citations`, `bibliography`, `matrix`, `synthesis`,
-`summary`, `screen`, `label`, `prescreen`, `snowball`, `prisma`, `handoff`,
-`workspace`, `web-search`, `extract`. Skills:
+`download`, `references`, `citations`, `bibliography`, `cite`, `matrix`,
+`synthesis`, `summary`, `vocabulary`, `verify`, `screen`, `label`, `prescreen`,
+`snowball`, `prisma`, `handoff`, `workspace`, `web-search`, `extract`. Skills:
 `.opencode/skills/research-rounds` (the loop and tooling discipline) and
 `.opencode/skills/paper-analysis` (the article-extraction template,
 corroboration via the citation graph).
