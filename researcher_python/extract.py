@@ -59,9 +59,16 @@ def parse_page_spec(spec: str | None, total: int) -> list[int]:
             low, high = int(match.group(1)), int(match.group(2))
             if low > high:
                 low, high = high, low
-            wanted.update(range(low, high + 1))
+            # Clamp before expanding: "1-999999999" must not allocate a
+            # gigabyte-sized range just to be thrown away by the filter below.
+            low = max(low, 1)
+            high = min(high, total)
+            if low <= high:
+                wanted.update(range(low, high + 1))
         elif chunk.isdigit():
-            wanted.add(int(chunk))
+            page = int(chunk)
+            if 1 <= page <= total:
+                wanted.add(page)
         else:
             raise ExportError(
                 f"cannot read page selection {spec!r}; expected e.g. '1-5,10'"

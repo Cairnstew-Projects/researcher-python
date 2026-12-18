@@ -118,6 +118,20 @@ def test_non_integer_retries_from_env_is_rejected() -> None:
     assert "RESEARCHER_RETRIES" in str(excinfo.value)
 
 
+def test_redact_removes_raw_and_url_encoded_secrets() -> None:
+    settings = Settings(
+        stackexchange_key="sek/ret+key",
+        openalex_api_key="oa-secret",
+    )
+    text = settings.redact(
+        "url?key=sek%2Fret%2Bkey&api_key=oa-secret"
+    )
+    assert "sek/ret+key" not in text
+    assert "sek%2Fret%2Bkey" not in text
+    assert "oa-secret" not in text
+    assert "***" in text
+
+
 def test_negative_retries_on_direct_construction_is_rejected() -> None:
     with pytest.raises(ConfigurationError) as excinfo:
         Settings(retries=-1)

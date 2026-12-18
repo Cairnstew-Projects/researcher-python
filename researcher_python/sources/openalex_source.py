@@ -379,7 +379,11 @@ class OpenAlexSource(Source):
             try:
                 response = self._session.get(url, params=query, timeout=self._timeout)
             except self._requests.RequestException as exc:
-                raise SourceError(self.name, f"OpenAlex request failed: {exc}", cause=exc) from exc
+                raise SourceError(
+                    self.name,
+                    f"OpenAlex request failed: {self.settings.redact(str(exc))}",
+                    cause=exc,
+                ) from exc
 
             if response.status_code == 200:
                 try:

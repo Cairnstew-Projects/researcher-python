@@ -284,7 +284,9 @@ class SemanticScholarSource(Source):
         except self._requests.RequestException as exc:
             # timeout / connection errors: transport, never "unavailable adapter".
             raise SourceError(
-                self.name, f"Semantic Scholar request failed: {exc}", cause=exc
+                self.name,
+                f"Semantic Scholar request failed: {self.settings.redact(str(exc))}",
+                cause=exc,
             ) from exc
         return self._handle(response)
 

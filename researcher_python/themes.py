@@ -106,10 +106,18 @@ def load_themes_file(path: str | Path) -> tuple[Theme, ...]:
     if isinstance(payload, Mapping):
         raw = payload.get("themes", payload)
         if isinstance(raw, Mapping):
-            return tuple(
-                Theme(name=str(name), terms=tuple(str(t) for t in terms))
-                for name, terms in raw.items()
-            )
+            mapped: list[Theme] = []
+            for name, terms in raw.items():
+                if isinstance(terms, str):
+                    terms = (terms,)
+                if not isinstance(terms, (list, tuple)):
+                    raise ConfigurationError(
+                        f"theme {name!r} needs a 'terms' list"
+                    )
+                mapped.append(
+                    Theme(name=str(name), terms=tuple(str(t) for t in terms))
+                )
+            return tuple(mapped)
         payload = raw
     if not isinstance(payload, list):
         raise ConfigurationError(

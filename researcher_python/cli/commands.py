@@ -12,7 +12,6 @@ each adapter, and ``info`` only reads :class:`~researcher_python.config.Settings
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import re
 import sys
@@ -784,8 +783,6 @@ def cmd_bibliography(args: argparse.Namespace, settings: Settings) -> int:
     reference list can be regenerated from what was actually screened rather
     than from a second, non-reproducible live search.
     """
-    from ..export import from_json, from_jsonl
-
     workspace_path = getattr(args, "workspace", None)
     if workspace_path and args.from_file:
         raise ConfigurationError(
@@ -796,7 +793,7 @@ def cmd_bibliography(args: argparse.Namespace, settings: Settings) -> int:
     if workspace_path:
         papers = Workspace(workspace_path, settings=settings).papers
     elif args.from_file:
-        papers = _load_result_file(args.from_file)
+        papers = export.load_papers(args.from_file)
     elif args.identifiers:
         papers = []
         for identifier in args.identifiers:
@@ -826,26 +823,6 @@ def cmd_bibliography(args: argparse.Namespace, settings: Settings) -> int:
         print(f"{identifier}: {message}", file=sys.stderr)
     print(f"{len(papers)} references", file=sys.stderr)
     return 1 if errors and not papers else 0
-
-
-def _load_result_file(path: str) -> list[Paper]:
-    """Read a JSON envelope or JSONL stream back into ``Paper`` objects."""
-    from ..export import from_json, from_jsonl
-
-    import os
-
-    text = ""
-    try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-    except OSError as exc:
-        raise ConfigurationError(f"cannot read {path}: {exc}") from exc
-    stripped = text.lstrip()
-    if not stripped:
-        return []
-    if path.endswith(".jsonl"):
-        return from_jsonl(io.StringIO(text))
-    return from_json(io.StringIO(text))
 
 
 # ---------------------------------------------------------------------- #
@@ -1304,7 +1281,7 @@ def _matrix_input(args: argparse.Namespace, settings: Settings) -> list[Paper]:
     if workspace_path:
         return Workspace(workspace_path, settings=settings).papers
     if args.from_file:
-        return _load_result_file(args.from_file)
+        return export.load_papers(args.from_file)
     if args.identifiers:
         papers = []
         for identifier in args.identifiers:
@@ -1427,7 +1404,7 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
             return 1
         return 0
 
-    papers = _load_result_file(from_file)  # type: ignore[arg-type]
+    papers = export.load_papers(from_file)  # type: ignore[arg-type]
     if not papers:
         raise ConfigurationError(f"{from_file} holds no records")
     outcome = apply_updates(papers, raw_updates, strict=strict)
@@ -1491,7 +1468,7 @@ def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
             limit=getattr(args, "limit", 50),
         )
     else:
-        papers = _load_result_file(from_file)  # type: ignore[arg-type]
+        papers = export.load_papers(from_file)  # type: ignore[arg-type]
         report = prescreen(papers, criteria)
         applied = 0
         if getattr(args, "apply", False):
@@ -1883,7 +1860,7 @@ def _notes_paper(args: argparse.Namespace, targets: list[str]) -> Paper | None:
         if paper_id:
             raise ConfigurationError("--id needs --from-file FILE")
         return None
-    papers = _load_result_file(from_file)
+    papers = export.load_papers(from_file)
     if not papers:
         raise ConfigurationError(f"{from_file} contains no records")
     if paper_id:

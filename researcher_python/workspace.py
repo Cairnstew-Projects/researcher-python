@@ -43,7 +43,6 @@ import json
 import os
 import re
 import secrets
-import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
@@ -54,6 +53,7 @@ from typing import Any
 
 from . import export, pipeline
 from . import __version__
+from ._io import atomic_text, write_text_atomic as _write_text_atomic
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, SourceError, WorkspaceError
 from .models import TRIAGE_LABELS, MergeOutcome, Paper, merge_sets
@@ -144,19 +144,9 @@ def _as_float(value: Any) -> float | None:
 
 def _write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
     """Write JSON via a sibling temp file, then ``os.replace``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-    )
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, ensure_ascii=False, indent=2, sort_keys=False)
-            handle.write("\n")
-        os.replace(temp, path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
+    with atomic_text(path) as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2, sort_keys=False)
+        handle.write("\n")
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -199,21 +189,6 @@ def _read_log_entries(path: Path) -> list[dict[str, Any]]:
     except OSError as exc:
         raise WorkspaceError(f"cannot read {path}: {exc}", cause=exc) from exc
     return entries
-
-
-def _write_text_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-    )
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
 
 
 # ---------------------------------------------------------------------- #

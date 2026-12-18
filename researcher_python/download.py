@@ -60,6 +60,9 @@ _UNPAYWALL_SOURCE = "unpaywall"
 #: A landing page that answers 200 with HTML is a failed candidate.
 _PDF_MAGIC = b"%PDF-"
 _CHUNK = 65536
+#: Upper bound on a single PDF transfer; an untrusted response cannot fill
+#: the disk.  A legitimate journal PDF is far below this ceiling.
+_MAX_PDF_BYTES = 256 * 1024 * 1024
 #: ``slug`` cap, leaving room for the id suffix inside a sane filename length.
 _SLUG_LEN = 60
 
@@ -270,9 +273,27 @@ def _stream_pdf(url: str, part: Path, timeout: float) -> bool:
                 "download",
                 _response_text(response) or f"{url} returned HTTP {status}",
             )
+        headers = getattr(response, "headers", None)
+        if headers is not None:
+            try:
+                declared = int(headers.get("Content-Length", ""))
+            except (TypeError, ValueError):
+                declared = None
+            if declared is not None and declared > _MAX_PDF_BYTES:
+                raise SourceError(
+                    "download",
+                    f"{url} is too large ({declared} bytes; limit {_MAX_PDF_BYTES})",
+                )
+        written = 0
         with open(part, "wb") as handle:
             for chunk in response.iter_content(chunk_size=_CHUNK):
                 if chunk:
+                    written += len(chunk)
+                    if written > _MAX_PDF_BYTES:
+                        raise SourceError(
+                            "download",
+                            f"{url} exceeded the {_MAX_PDF_BYTES}-byte download limit",
+                        )
                     handle.write(chunk)
     finally:
         close = getattr(response, "close", None)

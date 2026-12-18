@@ -33,8 +33,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from typing import TextIO
 
+from ._format_common import write_export as _write
 from .errors import ExportError
-from .export import _atomic_text, _label
 from .format import _squash, bibtex_key, bibtex_pairs
 from .models import TRIAGE_LABELS, Paper
 from .work_types import bibliography_source_type, normalize_work_type
@@ -688,14 +688,6 @@ def _gate(papers: Iterable[Paper], require_screening: bool) -> dict[str, object]
 # ---------------------------------------------------------------------- #
 # Writers
 # ---------------------------------------------------------------------- #
-
-
-def _write(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
-    try:
-        with _atomic_text(dest) as handle:
-            handle.write(text)
-    except OSError as exc:
-        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
 
 
 def to_matrix_csv(

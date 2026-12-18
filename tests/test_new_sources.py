@@ -214,6 +214,20 @@ class TestOpenAIREParser:
         paper = parse_openaire_result(_entity(dateofacceptance=None))
         assert paper.year is None
 
+    def test_deeply_nested_wrappers_do_not_recurse(self) -> None:
+        from researcher_python.sources.openaire_source import _first, _raw_list
+
+        nested: object = "leaf"
+        for _ in range(2000):
+            nested = {"content": nested}
+        assert _first(nested) == "leaf"
+        assert _raw_list({"content": {"content": ["x"]}}) == ["x"]
+
+        cyclic: dict = {}
+        cyclic["content"] = cyclic
+        assert _first(cyclic) is None
+        assert _raw_list(cyclic) == []
+
 
 @pytest.fixture
 def openaire(monkeypatch):

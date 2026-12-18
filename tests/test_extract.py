@@ -43,6 +43,10 @@ class TestPageSpec:
     def test_zero_pages_yields_nothing(self) -> None:
         assert extract.parse_page_spec(None, 0) == []
 
+    def test_a_huge_range_is_clamped_before_expanding(self) -> None:
+        assert extract.parse_page_spec("1-999999999", 3) == [1, 2, 3]
+        assert extract.parse_page_spec("999999999", 3) == []
+
 
 class TestQuoteSnippets:
     TEXT = (

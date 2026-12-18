@@ -175,6 +175,11 @@ def test_query_params_subreddit_and_time_range_are_enforced() -> None:
     assert params["t"] == "month"
 
 
+def test_subreddit_prefix_stripping_only_removes_r_slash() -> None:
+    assert RedditSource(Settings(), subreddit="rust").subreddit == "rust"
+    assert RedditSource(Settings(), subreddit="R/Python").subreddit == "Python"
+
+
 def test_query_params_default_time_all_is_omitted() -> None:
     source = RedditSource(Settings())
     assert "t" not in source.query_params("q", "relevance", 1, 10)

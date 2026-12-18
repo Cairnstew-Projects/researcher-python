@@ -336,7 +336,9 @@ class WebSource(abc.ABC):
             response = self._session.get(url, params=dict(params), timeout=self._timeout)
         except self._requests.RequestException as exc:
             raise SourceError(
-                self.name, f"{self.name} request failed: {exc}", cause=exc
+                self.name,
+                f"{self.name} request failed: {self.settings.redact(str(exc))}",
+                cause=exc,
             ) from exc
 
         try:
