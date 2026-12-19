@@ -128,9 +128,11 @@ python -m researcher_python search "AI governance" --type article,review
 python -m researcher_python search "AI governance" --exclude-type dataset
 python -m researcher_python search "funding instruments" --type grant
 
-# Fetch PDFs for one or more identifiers
+# Fetch PDFs for one or more identifiers, or for a saved/workspaced set
 python -m researcher_python download 1706.03762 10.1103/PhysRevLett.116.061102 \
     --output-dir papers
+python -m researcher_python download --workspace research-out/cw1 \
+    --label core --output-dir papers
 ```
 
 ### Data quality: types, counts and versions
@@ -317,7 +319,7 @@ workspace with no log has no honest identification count.
 | `info` | version, Python version, settings (secrets as set/unset) |
 | `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
 | `get` | one record by DOI, arXiv id, PMID or ISBN |
-| `download` | fetch open-access PDFs |
+| `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`) |
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |
 | `bibliography` | reference list from ids, a query, or `--from-file` |

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from researcher_python import cli, export
+from researcher_python import cli, download, export
 from researcher_python.cli import main
 from researcher_python.config import Settings
 from researcher_python.models import Author, Paper
@@ -305,6 +305,116 @@ class TestJsonlInput:
         target = tmp_path / "empty.json"
         target.write_text("")
         assert main(["matrix", "--from-file", str(target)]) == 0
+
+
+class TestDownloadFromScreenedSet:
+    def test_downloads_only_matching_labels_from_a_file(
+        self, results_file, tmp_path, monkeypatch, capsys
+    ) -> None:
+        seen: list[str] = []
+
+        def fake_download(paper, output_dir=None, *, overwrite=False, settings=None):
+            seen.append(paper.doi)
+            path = tmp_path / f"{paper.doi.replace('/', '_')}.pdf"
+            path.write_bytes(b"%PDF-1.4")
+            return download.DownloadResult(path=path, url="", via="paper")
+
+        monkeypatch.setattr(download, "download_pdf", fake_download)
+        code = main(
+            [
+                "download",
+                "--from-file",
+                str(results_file),
+                "--label",
+                "core",
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
+        captured = capsys.readouterr()
+        assert code == 0
+        assert seen == ["10.1/a"]
+        assert "10.1/a: via paper" in captured.err
+
+    def test_workspace_labels_can_be_repeated_or_comma_separated(
+        self, tmp_path, monkeypatch, capsys
+    ) -> None:
+        ws = Workspace(tmp_path / "ws", settings=Settings())
+        papers = [
+            _paper("10.1/a", 2020, "Core").label_as("core"),
+            _paper("10.1/b", 2021, "General").label_as("general"),
+            _paper("10.1/c", 2022, "Excluded").label_as("excluded", "off topic"),
+        ]
+        ws.record_search(
+            SearchParams(query="seed", sources=("openalex",), round=1),
+            PipelineResult(papers=papers, by_source={"openalex": 3}),
+        )
+        seen: list[str] = []
+
+        def fake_download(paper, output_dir=None, *, overwrite=False, settings=None):
+            seen.append(paper.doi)
+            path = tmp_path / f"{paper.doi.replace('/', '_')}.pdf"
+            return download.DownloadResult(path=path, url="", via="paper")
+
+        monkeypatch.setattr(download, "download_pdf", fake_download)
+        code = main(
+            [
+                "download",
+                "--workspace",
+                str(ws.path),
+                "--label",
+                "core,general",
+                "--label",
+                "unreviewed",
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
+        assert code == 0
+        assert seen == ["10.1/a", "10.1/b"]
+        capsys.readouterr()
+
+    def test_conflicting_inputs_and_unknown_labels_are_usage_errors(
+        self, results_file, tmp_path, capsys
+    ) -> None:
+        assert (
+            main(
+                [
+                    "download",
+                    "10.1/a",
+                    "--from-file",
+                    str(results_file),
+                ]
+            )
+            == 2
+        )
+        assert (
+            main(
+                [
+                    "download",
+                    "--from-file",
+                    str(results_file),
+                    "--workspace",
+                    str(tmp_path),
+                ]
+            )
+            == 2
+        )
+        assert (
+            main(
+                [
+                    "download",
+                    "--from-file",
+                    str(results_file),
+                    "--label",
+                    "nope",
+                ]
+            )
+            == 2
+        )
+        assert "unknown triage label" in capsys.readouterr().err
+        assert main(["download", "10.1/a", "--label", "core"]) == 2
+        assert main(["download"]) == 2
 
 
 class TestParserRegistration:
