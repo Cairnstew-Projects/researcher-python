@@ -232,7 +232,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     download = sub.add_parser("download", help="download PDFs for identifiers")
     download.add_argument(
-        "identifiers", nargs="+", metavar="IDENTIFIER", help="DOI, arXiv id or PMID"
+        "identifiers",
+        nargs="*",
+        metavar="IDENTIFIER",
+        help="DOI, arXiv id or PMID",
+    )
+    download.add_argument(
+        "--from-file",
+        dest="from_file",
+        metavar="FILE",
+        default=None,
+        help="download PDFs for the records in a saved .json/.jsonl result set",
+    )
+    _add_workspace_flag(
+        download, "download PDFs for the canonical set in DIR"
+    )
+    download.add_argument(
+        "--label",
+        action="append",
+        dest="labels",
+        metavar="LABEL",
+        default=None,
+        help="only records with this triage label (repeatable or comma-separated; "
+        "applies to --from-file / --workspace)",
     )
     download.add_argument(
         "--output-dir",

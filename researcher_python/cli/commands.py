@@ -665,11 +665,57 @@ def _detail_view(paper: Paper) -> str:
 
 
 def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
-    """Fetch a PDF per identifier; keep going after individual failures."""
+    """Fetch a PDF per identifier or saved record; keep going after failures."""
+    workspace_path = getattr(args, "workspace", None)
+    from_file = getattr(args, "from_file", None)
+    identifiers = list(getattr(args, "identifiers", None) or ())
+    if workspace_path and from_file:
+        raise ConfigurationError("give --workspace or --from-file, not both")
+    if (workspace_path or from_file) and identifiers:
+        raise ConfigurationError(
+            "give identifiers or --from-file/--workspace, not both"
+        )
+    if not (workspace_path or from_file or identifiers):
+        raise ConfigurationError(
+            "give identifiers, --from-file FILE, or --workspace DIR"
+        )
+
+    raw_labels = getattr(args, "labels", None)
+    if raw_labels and not (workspace_path or from_file):
+        raise ConfigurationError("--label applies to --from-file or --workspace")
+    labels: set[str] = set()
+    if raw_labels:
+        labels = {
+            part.strip()
+            for raw in raw_labels
+            for part in str(raw).split(",")
+            if part.strip()
+        }
+        unknown = sorted(labels - set(TRIAGE_LABELS))
+        if unknown:
+            raise ConfigurationError(
+                f"unknown triage label(s) {', '.join(unknown)}; "
+                f"expected one of {', '.join(TRIAGE_LABELS)}"
+            )
+
     failures = 0
-    for identifier in args.identifiers:
+    if workspace_path or from_file:
+        if workspace_path:
+            papers = Workspace(workspace_path, settings=settings).papers
+        else:
+            papers = _load_result_file(from_file)  # type: ignore[arg-type]
+        if labels:
+            papers = [p for p in papers if p.triage_label() in labels]
+        candidates = [
+            (_best_id(paper) or paper.title or "(untitled)", paper)
+            for paper in papers
+        ]
+    else:
+        candidates = []
+
+    def fetch(paper: Paper, label: str) -> bool:
+        nonlocal failures
         try:
-            paper = pipeline.get(identifier, source=args.source, settings=settings)
             result = download.download_pdf(
                 paper,
                 args.output_dir,
@@ -677,7 +723,23 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
                 settings=settings,
             )
         except ConfigurationError:
-            # Affects every identifier (e.g. no Unpaywall email) — stop at once.
+            # Affects every record (e.g. no Unpaywall email) — stop at once.
+            raise
+        except ResearcherError as exc:
+            failures += 1
+            print(f"{label}: {type(exc).__name__}: {_line(exc)}", file=sys.stderr)
+            return False
+        print(result.path)  # stdout: one saved path per line
+        print(f"{label}: via {result.via}", file=sys.stderr)
+        return True
+
+    for label, paper in candidates:
+        fetch(paper, label)
+
+    for identifier in identifiers:
+        try:
+            paper = pipeline.get(identifier, source=args.source, settings=settings)
+        except ConfigurationError:
             raise
         except ResearcherError as exc:
             failures += 1
@@ -685,9 +747,7 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
                 f"{identifier}: {type(exc).__name__}: {_line(exc)}", file=sys.stderr
             )
             continue
-
-        print(result.path)  # stdout: one saved path per line
-        print(f"{identifier}: via {result.via}", file=sys.stderr)
+        fetch(paper, identifier)
     return 1 if failures else 0
 
 
