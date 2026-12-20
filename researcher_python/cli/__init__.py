@@ -509,6 +509,10 @@ def _add_bibliography_parser(sub) -> None:
                         help="resolve identifiers with only this source")
     parser.add_argument("--max", type=int, default=None, metavar="N",
                         help="per-source cap for --query")
+    parser.add_argument("--label", action="append", dest="labels", metavar="LABEL",
+                        default=None,
+                        help="only records with this triage label (repeatable or "
+                        "comma-separated; applies to --from-file / --workspace)")
     parser.add_argument("--format", choices=_BIB_FORMATS, default="harvard",
                         help="reference-list style (default: harvard, i.e. Cite Them Right)")
     parser.add_argument("--accessed", default="", metavar="DATE",

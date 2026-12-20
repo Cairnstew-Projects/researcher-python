@@ -263,8 +263,9 @@ python -m researcher_python prisma research-out/cw1 --format markdown
 python -m researcher_python extract downloads/ --quotes --terms "governance"
 
 # 8. The reference list — from the file you screened, so it is reproducible.
+#    --label keeps only screened records in a saved/workspaced set.
 python -m researcher_python bibliography --from-file results.json \
-    --accessed "22 October 2026" --out references.txt
+    --label core,general --accessed "22 October 2026" --out references.txt
 ```
 
 A Literature Matrix is defined by its triage decisions, so a matrix whose rows
@@ -322,7 +323,7 @@ workspace with no log has no honest identification count.
 | `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`) |
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |
-| `bibliography` | reference list from ids, a query, or `--from-file` |
+| `bibliography` | reference list from ids, a query, or `--from-file`; `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
 | `cite` | in-text Harvard citations keyed by id / cite key (same map as handoff) |
 | `matrix` | the Literature Matrix (CSV or Markdown) |
 | `synthesis` | the Synthesis Matrix: `--style cross-tab` (dimension × screening, default) or `--style themes` (theme × source + synthesis column) |

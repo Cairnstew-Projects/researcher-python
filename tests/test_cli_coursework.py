@@ -417,6 +417,78 @@ class TestDownloadFromScreenedSet:
         assert main(["download"]) == 2
 
 
+class TestBibliographyLabels:
+    def test_from_file_can_be_filtered_to_a_screening_label(
+        self, results_file, capsys
+    ) -> None:
+        code = main(
+            [
+                "bibliography",
+                "--from-file",
+                str(results_file),
+                "--label",
+                "core",
+                "--format",
+                "bibtex",
+            ]
+        )
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "AI governance in practice" in out
+        assert "An older study of agents" not in out
+        assert "Agents and accountability" not in out
+
+    def test_workspace_labels_can_be_repeated_or_comma_separated(
+        self, tmp_path, capsys
+    ) -> None:
+        ws = Workspace(tmp_path / "ws", settings=Settings())
+        papers = [
+            _paper("10.1/a", 2020, "Core paper").label_as("core"),
+            _paper("10.1/b", 2021, "General paper").label_as("general"),
+            _paper("10.1/c", 2022, "Excluded paper").label_as("excluded", "off topic"),
+        ]
+        ws.record_search(
+            SearchParams(query="seed", sources=("openalex",), round=1),
+            PipelineResult(papers=papers, by_source={"openalex": 3}),
+        )
+        code = main(
+            [
+                "bibliography",
+                "--workspace",
+                str(ws.path),
+                "--label",
+                "core,general",
+                "--label",
+                "unreviewed",
+                "--format",
+                "bibtex",
+            ]
+        )
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "Core paper" in out and "General paper" in out
+        assert "Excluded paper" not in out
+
+    def test_unknown_label_and_labels_without_a_saved_set_are_usage_errors(
+        self, results_file, capsys
+    ) -> None:
+        assert (
+            main(
+                [
+                    "bibliography",
+                    "--from-file",
+                    str(results_file),
+                    "--label",
+                    "nope",
+                ]
+            )
+            == 2
+        )
+        assert "unknown triage label" in capsys.readouterr().err
+        assert main(["bibliography", "10.1/a", "--label", "core"]) == 2
+        assert "applies to" in capsys.readouterr().err
+
+
 class TestParserRegistration:
     #: A positional argument each subcommand needs just to parse.
     _REQUIRED_ARG = {
