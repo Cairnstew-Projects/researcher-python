@@ -43,7 +43,6 @@ import json
 import os
 import re
 import secrets
-import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
@@ -54,6 +53,8 @@ from typing import Any
 
 from . import export, pipeline
 from . import __version__
+from ._atomic import atomic_write_json, atomic_write_text
+from ._time import now_utc
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, SourceError, WorkspaceError
 from .models import TRIAGE_LABELS, MergeOutcome, Paper, merge_sets
@@ -116,8 +117,7 @@ def _text(value: Any) -> str:
     return " ".join(str(value).split())
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
 
 
 def _as_int(value: Any) -> int | None:
@@ -142,21 +142,7 @@ def _as_float(value: Any) -> float | None:
     return None
 
 
-def _write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
-    """Write JSON via a sibling temp file, then ``os.replace``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-    )
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, ensure_ascii=False, indent=2, sort_keys=False)
-            handle.write("\n")
-        os.replace(temp, path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
+
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -201,19 +187,7 @@ def _read_log_entries(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def _write_text_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-    )
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
+
 
 
 # ---------------------------------------------------------------------- #
@@ -732,7 +706,7 @@ def import_workspace(
                         paper.notes = prior.notes
             final_set = list(papers)
 
-        now = _now()
+        now = now_utc()
         meta = workspace._meta or {}
         prior_provenance = dict(meta.get("provenance") or {})
         imports = list(prior_provenance.get("imports") or [])
@@ -801,14 +775,14 @@ def import_workspace(
             if entry.get("search_id") not in seen_ids
         ]
         log_entries = existing_entries + fresh
-        _write_text_atomic(
+        atomic_write_text(
             dest / LOG_JSONL,
             "".join(
                 json.dumps(entry, ensure_ascii=False) + "\n"
                 for entry in log_entries
             ),
         )
-        _write_text_atomic(
+        atomic_write_text(
             dest / LOG_MD, render_log_markdown(log_entries)
         )
         meta["searches"] = len(log_entries)
@@ -920,7 +894,7 @@ class Workspace:
             self.load()
             return self
 
-        now = _now()
+        now = now_utc()
         meta: dict[str, Any] = {
             "schema_version": WORKSPACE_SCHEMA_VERSION,
             "kind": "researcher-workspace",
@@ -950,7 +924,7 @@ class Workspace:
         self._write_meta(meta)
         if not self.log_jsonl_path.exists():
             self.log_jsonl_path.write_text("", encoding="utf-8")
-        _write_text_atomic(self.log_md_path, render_log_markdown([]))
+        atomic_write_text(self.log_md_path, render_log_markdown([]))
         self._meta = meta
         self._papers = []
         self._results_meta = results_meta
@@ -1026,7 +1000,7 @@ class Workspace:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def _write_meta(self, meta: Mapping[str, Any]) -> None:
-        _write_json_atomic(self.meta_path, meta)
+        atomic_write_json(self.meta_path, meta)
 
     def _write_results(
         self, papers: Iterable[Paper], meta: Mapping[str, Any]
@@ -1061,13 +1035,13 @@ class Workspace:
                 if isinstance(entry, dict):
                     append_jsonl(self.log_jsonl_path, entry)
                     entries.append(entry)
-                    _write_text_atomic(
+                    atomic_write_text(
                         self.log_md_path, render_log_markdown(entries)
                     )
             meta["last_search"] = payload.get("last_search") or meta.get(
                 "last_search"
             )
-            meta["updated_at"] = _now()
+            meta["updated_at"] = now_utc()
             self._write_meta(meta)
         pending.unlink(missing_ok=True)
 
@@ -1219,7 +1193,7 @@ class Workspace:
                 if paper.triage_label() != "unreviewed"
             ]
             search_id = _new_search_id()
-            now = _now()
+            now = now_utc()
             entry = self._build_entry(
                 search_id, now, params, result, outcome, len(screened),
                 duration_ms,
@@ -1257,7 +1231,7 @@ class Workspace:
 
             # Journal intent first: results.json is the commit point, and a
             # crash between the two is completed on the next load.
-            _write_json_atomic(
+            atomic_write_json(
                 self.pending_path,
                 {
                     "search_id": search_id,
@@ -1267,7 +1241,7 @@ class Workspace:
             )
             self._write_results(outcome.papers, results_meta)
             append_jsonl(self.log_jsonl_path, entry)
-            _write_text_atomic(self.log_md_path, self.render_log())
+            atomic_write_text(self.log_md_path, self.render_log())
 
             meta["updated_at"] = now
             meta["round"] = params.round
@@ -1360,7 +1334,7 @@ class Workspace:
             meta = self._meta or {}
             meta["round"] = number
             meta["round_label"] = label or f"round {number}"
-            meta["updated_at"] = _now()
+            meta["updated_at"] = now_utc()
             self._write_meta(meta)
             self._meta = meta
         return number
@@ -1373,7 +1347,7 @@ class Workspace:
             current = int(meta.get("round", 1))
             snapshot = self.path / "rounds" / f"round-{current}"
             snapshot.mkdir(parents=True, exist_ok=True)
-            now = _now()
+            now = now_utc()
             export.to_json(
                 self.papers,
                 snapshot / RESULTS_FILE,
@@ -1389,7 +1363,7 @@ class Workspace:
                 for entry in self.log_entries()
                 if int(entry.get("round", 1)) == current
             ]
-            _write_text_atomic(snapshot / LOG_MD, render_log_markdown(entries))
+            atomic_write_text(snapshot / LOG_MD, render_log_markdown(entries))
             new_round = current + 1
             meta["round"] = new_round
             meta["round_label"] = label or f"round {new_round}"
@@ -1422,7 +1396,7 @@ class Workspace:
             self.load()
             outcome = apply_updates(self._papers or [], prepared, strict=strict)
 
-            now = _now()
+            now = now_utc()
             meta = self._meta or {}
             counts = _counts(self._papers or [])
             meta["updated_at"] = now
@@ -1528,7 +1502,7 @@ class Workspace:
                         continue
                     hit.paper.label_as("excluded", reason_prefix + hit.reason)
                     applied += 1
-                now = _now()
+                now = now_utc()
                 meta = self._meta or {}
                 meta["updated_at"] = now
                 meta["counts"] = _counts(self._papers or [])
@@ -1807,7 +1781,7 @@ def log_entry_for(
     outcome = outcome or MergeOutcome(papers=list(result.papers), new=list(result.papers))
     return {
         "search_id": search_id or _new_search_id(),
-        "at": at or _now(),
+        "at": at or now_utc(),
         "round": params.round if params.round is not None else 1,
         "channel": params.channel,
         "package_version": __version__,

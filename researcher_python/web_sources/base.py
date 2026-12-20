@@ -47,6 +47,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from .._redact import redact
 from ..config import Settings
 from ..errors import (
     ConfigurationError,
@@ -335,9 +336,10 @@ class WebSource(abc.ABC):
         try:
             response = self._session.get(url, params=dict(params), timeout=self._timeout)
         except self._requests.RequestException as exc:
-            raise SourceError(
-                self.name, f"{self.name} request failed: {exc}", cause=exc
-            ) from exc
+            message = redact(
+                f"{self.name} request failed: {exc}", *self.settings.secret_values()
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
 
         try:
             payload = response.json()

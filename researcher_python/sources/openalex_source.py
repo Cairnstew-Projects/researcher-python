@@ -28,6 +28,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from urllib.parse import quote
 
+from .._redact import redact
 from ..config import Settings
 from ..errors import NotFoundError, RateLimitError, SourceError
 from ..ids import (
@@ -379,7 +380,10 @@ class OpenAlexSource(Source):
             try:
                 response = self._session.get(url, params=query, timeout=self._timeout)
             except self._requests.RequestException as exc:
-                raise SourceError(self.name, f"OpenAlex request failed: {exc}", cause=exc) from exc
+                message = redact(
+                    f"OpenAlex request failed: {exc}", *self.settings.secret_values()
+                )
+                raise SourceError(self.name, message, cause=exc) from exc
 
             if response.status_code == 200:
                 try:

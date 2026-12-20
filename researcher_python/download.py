@@ -38,6 +38,7 @@ from urllib.parse import quote
 
 import requests
 
+from ._redact import redact
 from .config import ENV_KEYS, Settings
 from .errors import (
     ConfigurationError,
@@ -62,6 +63,8 @@ _PDF_MAGIC = b"%PDF-"
 _CHUNK = 65536
 #: ``slug`` cap, leaving room for the id suffix inside a sane filename length.
 _SLUG_LEN = 60
+#: Hard ceiling on bytes written for one PDF download (100 MiB).
+MAX_PDF_BYTES = 100 * 1024 * 1024
 
 
 @dataclass(slots=True)
@@ -152,6 +155,7 @@ def download_pdf(
     *,
     overwrite: bool = False,
     settings: Settings | None = None,
+    max_bytes: int = MAX_PDF_BYTES,
 ) -> DownloadResult:
     """Write ``paper``'s PDF to disk and report which candidate produced it.
 
@@ -160,6 +164,10 @@ def download_pdf(
     listing every candidate and why it failed — when candidates existed but
     none produced a PDF.
     """
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
+        raise ConfigurationError(
+            f"max_bytes must be a positive integer, got {max_bytes!r}"
+        )
     settings = settings if settings is not None else Settings()
 
     target = Path(output_dir) if output_dir is not None else Path(settings.output_dir)
@@ -177,13 +185,17 @@ def download_pdf(
     def attempt(url: str, via: str) -> DownloadResult | None:
         """Try one candidate; a failure is recorded and the next one runs."""
         try:
-            if not _stream_pdf(url, part, float(settings.timeout)):
+            if not _stream_pdf(url, part, float(settings.timeout), max_bytes):
                 failures.append(f"{via}: {url} -> response was not a PDF")
                 return None
             os.replace(part, path)
             return DownloadResult(path=path, url=url, via=via)
         except Exception as exc:  # noqa: BLE001 - reported, then the next candidate
-            failures.append(f"{via}: {url} -> {exc}")
+            failures.append(
+                redact(
+                    f"{via}: {url} -> {exc}", *settings.secret_values()
+                )
+            )
             return None
         finally:
             # Never leave a partial file behind, even after a successful rename.
@@ -227,9 +239,10 @@ def _unpaywall_urls(paper: Paper, settings: Settings) -> list[str]:
     try:
         response = _http_get(url, timeout=float(settings.timeout))
     except requests.RequestException as exc:
-        raise SourceError(
-            _UNPAYWALL_SOURCE, f"Unpaywall request failed: {exc}", cause=exc
-        ) from exc
+        message = redact(
+            f"Unpaywall request failed: {exc}", *settings.secret_values()
+        )
+        raise SourceError(_UNPAYWALL_SOURCE, message, cause=exc) from exc
 
     status = _status_of(response)
     if status == 404:
@@ -260,7 +273,9 @@ def _unpaywall_urls(paper: Paper, settings: Settings) -> list[str]:
 # ---------------------------------------------------------------------- #
 
 
-def _stream_pdf(url: str, part: Path, timeout: float) -> bool:
+def _stream_pdf(
+    url: str, part: Path, timeout: float, max_bytes: int = MAX_PDF_BYTES
+) -> bool:
     """Stream ``url`` into ``part``; ``True`` only if the bytes are a PDF."""
     response = _http_get(url, stream=True, timeout=timeout)
     try:
@@ -270,9 +285,31 @@ def _stream_pdf(url: str, part: Path, timeout: float) -> bool:
                 "download",
                 _response_text(response) or f"{url} returned HTTP {status}",
             )
+        headers = getattr(response, "headers", None)
+        if headers is not None:
+            try:
+                raw_length = headers.get("Content-Length")
+                if raw_length is None:
+                    raw_length = headers.get("content-length")
+                declared = int(raw_length) if raw_length is not None else None
+            except (AttributeError, TypeError, ValueError):
+                declared = None
+            if declared is not None and declared > max_bytes:
+                raise SourceError(
+                    "download",
+                    f"{url} is too large ({declared} bytes; limit {max_bytes})",
+                )
+        total = 0
         with open(part, "wb") as handle:
             for chunk in response.iter_content(chunk_size=_CHUNK):
                 if chunk:
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise SourceError(
+                            "download",
+                            f"{url} exceeded the maximum download size of "
+                            f"{max_bytes} bytes",
+                        )
                     handle.write(chunk)
     finally:
         close = getattr(response, "close", None)

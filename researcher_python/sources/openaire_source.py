@@ -22,6 +22,7 @@ from typing import Any
 
 from ..config import Settings
 from ..errors import ConfigurationError, NotFoundError, SourceError
+from .._redact import redact
 from ..ids import normalize_doi, wire_doi, year_from_date
 from ..models import Author, Paper
 from .base import (
@@ -231,7 +232,10 @@ class OpenAIRESource(Source):
                 headers={"Accept": "application/json"},
             )
         except self._httpx.HTTPError as exc:
-            raise SourceError(self.name, f"OpenAIRE request failed: {exc}", cause=exc) from exc
+            message = redact(
+                f"OpenAIRE request failed: {exc}", *self.settings.secret_values()
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
 
         if response.status_code == 404:
             raise NotFoundError(self.name, "OpenAIRE has no such record")

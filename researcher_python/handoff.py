@@ -31,14 +31,14 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from . import __version__, export, matrix
 from . import format as bib
+from ._atomic import atomic_write_text
+from ._time import now_utc
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, WorkspaceError
 from .models import TRIAGE_LABELS, Paper
@@ -73,28 +73,8 @@ _MATRIX_COLUMNS: tuple[str, ...] = (
 )
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
 def _squash(value: Any) -> str:
     return " ".join(str(value or "").split())
-
-
-def _atomic_text(path: Path, text: str) -> None:
-    """Write text via a sibling temp file, then ``os.replace``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-    )
-    temp = Path(temp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(temp, path)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
 
 
 def _resolve_source(
@@ -258,13 +238,13 @@ def build_handoff(
         raise ConfigurationError(f"{manifest_path} already exists (pass --force to overwrite)")
     out.mkdir(parents=True, exist_ok=True)
 
-    generated_at = _now()
+    generated_at = now_utc()
     pairs = bib.bibtex_pairs(included)
 
     # Bibliography and citation map come from the same pass, so a collision
     # suffix cannot differ between them.
     bibliography = "\n".join(entry for _paper, _key, entry in pairs)
-    _atomic_text(out / "references.bib", bibliography)
+    atomic_write_text(out / "references.bib", bibliography)
 
     entries: list[dict[str, Any]] = []
     by_id: dict[str, str] = {}
@@ -293,7 +273,7 @@ def build_handoff(
         "by_id": by_id,
         "by_title": by_title,
     }
-    _atomic_text(
+    atomic_write_text(
         out / "citation-map.json",
         json.dumps(citation_map, ensure_ascii=False, indent=2) + "\n",
     )
@@ -308,8 +288,8 @@ def build_handoff(
         },
     )
 
-    _atomic_text(out / "matrix.md", _render_matrix(pairs))
-    _atomic_text(
+    atomic_write_text(out / "matrix.md", _render_matrix(pairs))
+    atomic_write_text(
         out / "synthesis.md",
         matrix.render_synthesis_markdown(
             papers_all, dimension="venue", require_screening=False
@@ -325,7 +305,7 @@ def build_handoff(
                 "Not available: the source was a result file, not a workspace "
                 "with a search log.\n"
             )
-        _atomic_text(out / "prisma.md", prisma_text)
+        atomic_write_text(out / "prisma.md", prisma_text)
 
     counts = {name: 0 for name in TRIAGE_LABELS}
     for paper in papers_all:
@@ -340,13 +320,13 @@ def build_handoff(
     if include_outline == "both":
         for kind in OUTLINE_KINDS:
             filename = f"outline-{kind}.md"
-            _atomic_text(
+            atomic_write_text(
                 out / filename,
                 render_outline(kind, topic=topic),
             )
             outline_files[f"outline_{kind.replace('-', '_')}"] = filename
     elif include_outline is not None:
-        _atomic_text(
+        atomic_write_text(
             out / "outline.md",
             render_outline(include_outline, topic=topic),
         )
@@ -378,7 +358,7 @@ def build_handoff(
         "files": files,
         "tool": {"name": "researcher-python", "version": __version__},
     }
-    _atomic_text(out / "README.md", _readme(
+    atomic_write_text(out / "README.md", _readme(
         source=source_path,
         source_kind=manifest["source_kind"],
         topic=topic,
@@ -388,7 +368,7 @@ def build_handoff(
         labels=chosen_labels,
     ))
     # The manifest is the commit point: readers see a complete bundle or none.
-    _atomic_text(
+    atomic_write_text(
         manifest_path,
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
     )

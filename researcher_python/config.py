@@ -114,6 +114,22 @@ class Settings:
                 f"(set RESEARCHER_TIMEOUT to a positive value)"
             )
 
+    def secret_values(self) -> tuple[str, ...]:
+        """Configured credential/contact values, for redacting error messages."""
+        return tuple(
+            value
+            for value in (
+                self.email,
+                self.semantic_scholar_api_key,
+                self.openalex_api_key,
+                self.ncbi_api_key,
+                self.stackexchange_key,
+                self.reddit_client_id,
+                self.reddit_client_secret,
+            )
+            if value
+        )
+
     def require(self, name: str) -> str:
         """Return ``self.<name>`` or raise :class:`ConfigurationError`.
 

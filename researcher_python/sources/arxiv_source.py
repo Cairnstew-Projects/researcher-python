@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .._redact import redact
 from ..config import Settings
 from ..errors import NotFoundError, SourceError
 from ..ids import is_arxiv_id, normalize_arxiv_id, normalize_doi
@@ -152,7 +153,10 @@ class ArxivSource(Source):
         try:
             return list(self._client.results(search))
         except self._arxiv.ArxivError as exc:
-            raise SourceError(self.name, f"arXiv request failed: {exc}", cause=exc) from exc
+            message = redact(
+                f"arXiv request failed: {exc}", *self.settings.secret_values()
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
 
     # -- operations ------------------------------------------------------
 
