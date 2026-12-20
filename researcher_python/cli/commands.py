@@ -145,6 +145,25 @@ def _env_var_from_error(exc: ConfigurationError) -> str:
     return ""
 
 
+def _parse_label_filter(raw_labels: list[str] | None) -> set[str]:
+    """Resolve repeatable/comma-separated ``--label`` values to triage labels."""
+    if not raw_labels:
+        return set()
+    labels = {
+        part.strip()
+        for raw in raw_labels
+        for part in str(raw).split(",")
+        if part.strip()
+    }
+    unknown = sorted(labels - set(TRIAGE_LABELS))
+    if unknown:
+        raise ConfigurationError(
+            f"unknown triage label(s) {', '.join(unknown)}; "
+            f"expected one of {', '.join(TRIAGE_LABELS)}"
+        )
+    return labels
+
+
 # ---------------------------------------------------------------------- #
 # info
 # ---------------------------------------------------------------------- #
@@ -683,20 +702,7 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
     raw_labels = getattr(args, "labels", None)
     if raw_labels and not (workspace_path or from_file):
         raise ConfigurationError("--label applies to --from-file or --workspace")
-    labels: set[str] = set()
-    if raw_labels:
-        labels = {
-            part.strip()
-            for raw in raw_labels
-            for part in str(raw).split(",")
-            if part.strip()
-        }
-        unknown = sorted(labels - set(TRIAGE_LABELS))
-        if unknown:
-            raise ConfigurationError(
-                f"unknown triage label(s) {', '.join(unknown)}; "
-                f"expected one of {', '.join(TRIAGE_LABELS)}"
-            )
+    labels = _parse_label_filter(raw_labels)
 
     failures = 0
     if workspace_path or from_file:
@@ -851,6 +857,10 @@ def cmd_bibliography(args: argparse.Namespace, settings: Settings) -> int:
         raise ConfigurationError(
             "give --workspace or --from-file, not both"
         )
+    raw_labels = getattr(args, "labels", None)
+    if raw_labels and not (workspace_path or args.from_file):
+        raise ConfigurationError("--label applies to --from-file or --workspace")
+    labels = _parse_label_filter(raw_labels)
 
     errors: dict[str, str] = {}
     if workspace_path:
@@ -879,6 +889,9 @@ def cmd_bibliography(args: argparse.Namespace, settings: Settings) -> int:
         raise ConfigurationError(
             "give identifiers, --query TEXT, or --from-file FILE"
         )
+
+    if labels:
+        papers = [paper for paper in papers if paper.triage_label() in labels]
 
     _emit(papers, args)
 
