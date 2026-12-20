@@ -186,7 +186,12 @@ def download_pdf(
         """Try one candidate; a failure is recorded and the next one runs."""
         try:
             if not _stream_pdf(url, part, float(settings.timeout), max_bytes):
-                failures.append(f"{via}: {url} -> response was not a PDF")
+                failures.append(
+                    redact(
+                        f"{via}: {url} -> response was not a PDF",
+                        *settings.secret_values(),
+                    )
+                )
                 return None
             os.replace(part, path)
             return DownloadResult(path=path, url=url, via=via)
@@ -253,9 +258,10 @@ def _unpaywall_urls(paper: Paper, settings: Settings) -> list[str]:
             _UNPAYWALL_SOURCE, "Unpaywall rate limit exceeded", cause=_http_error(response)
         )
     if not 200 <= status < 300:
+        detail = _response_text(response) or f"Unpaywall returned HTTP {status}"
         raise SourceError(
             _UNPAYWALL_SOURCE,
-            _response_text(response) or f"Unpaywall returned HTTP {status}",
+            redact(detail, *settings.secret_values()),
             cause=_http_error(response),
         )
 

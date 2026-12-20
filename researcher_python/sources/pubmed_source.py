@@ -33,6 +33,7 @@ import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
+from .._redact import redact
 from ..config import Settings
 from ..errors import NotFoundError, RateLimitError, ResearcherError, SourceError
 from ..ids import is_arxiv_id, is_doi, normalize_doi, normalize_orcid, normalize_pmid, wire_doi
@@ -253,7 +254,9 @@ def parse_pubmed_article(elem: ET.Element) -> Paper:
     return paper
 
 
-def map_entrez_error(source: str, exc: BaseException) -> ResearcherError:
+def map_entrez_error(
+    source: str, exc: BaseException, *secrets: str
+) -> ResearcherError:
     """Classify an Entrez/urllib failure onto the package's error hierarchy (D8).
 
     Duck-typed on ``.code`` / ``.reason`` so tests can pass stand-in
@@ -263,7 +266,7 @@ def map_entrez_error(source: str, exc: BaseException) -> ResearcherError:
     """
     status = getattr(exc, "code", None)
     reason = getattr(exc, "reason", None)
-    detail = squash_text(reason) or squash_text(exc)
+    detail = redact(squash_text(reason) or squash_text(exc), *secrets)
 
     if not isinstance(status, int) or isinstance(status, bool):
         return SourceError(source, detail or "PubMed request failed", cause=exc)
@@ -324,7 +327,9 @@ class PubMedSource(Source):
             finally:
                 handle.close()
         except Exception as exc:  # noqa: BLE001 - classified, then re-raised
-            raise map_entrez_error(self.name, exc) from exc
+            raise map_entrez_error(
+                self.name, exc, *self.settings.secret_values()
+            ) from exc
 
     def _parse(self, data: Any) -> ET.Element:
         if isinstance(data, str):
