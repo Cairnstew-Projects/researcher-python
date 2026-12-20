@@ -59,9 +59,16 @@ def parse_page_spec(spec: str | None, total: int) -> list[int]:
             low, high = int(match.group(1)), int(match.group(2))
             if low > high:
                 low, high = high, low
-            wanted.update(range(low, high + 1))
+            # Clamp before building the range so a huge end bound cannot
+            # allocate an unbounded set only to discard it below.
+            low = max(1, low)
+            high = min(total, high)
+            if low <= high:
+                wanted.update(range(low, high + 1))
         elif chunk.isdigit():
-            wanted.add(int(chunk))
+            page = int(chunk)
+            if 1 <= page <= total:
+                wanted.add(page)
         else:
             raise ExportError(
                 f"cannot read page selection {spec!r}; expected e.g. '1-5,10'"

@@ -37,6 +37,7 @@ from typing import Any, TextIO
 
 from ..errors import ExportError
 from ..export import _atomic_text, _label
+from ..sources.base import squash_text as _squash
 from .base import WebResult
 
 __all__ = [
@@ -92,12 +93,6 @@ CSL_WEB_TYPE = "webpage"
 # ---------------------------------------------------------------------- #
 # Helpers
 # ---------------------------------------------------------------------- #
-
-
-def _squash(value: Any) -> str:
-    if value is None:
-        return ""
-    return " ".join(str(value).split())
 
 
 def _fold(value: Any) -> str:

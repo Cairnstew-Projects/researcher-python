@@ -247,6 +247,27 @@ def test_503_retries_then_maps_to_source_error(source: OpenAlexSource) -> None:
     assert len(SLEEPS) == 2
 
 
+def test_transport_error_redacts_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    src = OpenAlexSource(Settings(openalex_api_key="SECRET_KEY"))
+    src._gate.min_interval = 0.0
+    monkeypatch.setattr(openalex_mod, "time", SimpleNamespace(sleep=SLEEPS.append))
+
+    def boom(url: str, params: Any = None, timeout: Any = None) -> Any:
+        raise src._requests.ConnectionError(
+            "Max retries exceeded with url: /works?api_key=SECRET_KEY"
+        )
+
+    src._session.get = boom  # type: ignore[method-assign]
+    with pytest.raises(SourceError) as excinfo:
+        src._get("https://api.openalex.org/works", {})
+
+    message = str(excinfo.value)
+    assert "SECRET_KEY" not in message
+    assert "api_key=[REDACTED]" in message
+
+
 def test_non_json_success_maps_to_source_error(source: OpenAlexSource) -> None:
     response = FakeResponse(200, None)
     response.json = lambda: (_ for _ in ()).throw(ValueError("nope"))  # type: ignore[method-assign]

@@ -25,14 +25,14 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
 
+from ._atomic import atomic_text_file
+from ._time import now_utc
 from .errors import ExportError
 from .models import Paper
 
@@ -68,7 +68,7 @@ def to_json(
 
     envelope: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "generated_at": _now_utc(),
+        "generated_at": now_utc(),
         "count": len(items),
     }
     if meta is not None:
@@ -254,11 +254,6 @@ def _coerce(entry: Any, where: str) -> Paper:
 # ---------------------------------------------------------------------- #
 
 
-def _now_utc() -> str:
-    """UTC timestamp in ISO-8601 with a trailing ``Z``."""
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
 def _is_path(value: Any) -> bool:
     return isinstance(value, (str, os.PathLike))
 
@@ -272,20 +267,8 @@ def _atomic_text(dest: Any) -> Iterator[TextIO]:
     """Yield a writable handle; a path is written to a sibling temp file first."""
     if _is_path(dest):
         path = Path(os.fspath(dest))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # mkstemp gives a unique name even when two writers share a directory;
-        # a PID suffix would not.
-        fd, temp_name = tempfile.mkstemp(
-            dir=str(path.parent), prefix=f"{path.name}.", suffix=".tmp"
-        )
-        temp = Path(temp_name)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                yield handle
-            os.replace(temp, path)
-        except BaseException:
-            temp.unlink(missing_ok=True)
-            raise
+        with atomic_text_file(path) as handle:
+            yield handle
         return
 
     if not hasattr(dest, "write"):

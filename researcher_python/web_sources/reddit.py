@@ -49,6 +49,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from .._redact import redact
 from ..config import Settings
 from ..errors import ConfigurationError, RateLimitError, SourceError
 from ..sources.base import squash_text
@@ -195,9 +196,10 @@ class RedditSource(WebSource):
                 timeout=self._timeout,
             )
         except self._requests.RequestException as exc:
-            raise SourceError(
-                self.name, f"reddit token request failed: {exc}", cause=exc
-            ) from exc
+            message = redact(
+                f"reddit token request failed: {exc}", *self.settings.secret_values()
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
         try:
             body = response.json()
         except ValueError as exc:

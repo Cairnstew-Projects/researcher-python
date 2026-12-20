@@ -293,6 +293,28 @@ def test_all_candidates_failing_aggregates_each_reason(
     assert "\n  - " in message  # one candidate per line
 
 
+def test_oversized_download_is_rejected_without_leaving_a_part_file(
+    http: dict, tmp_path: Path
+) -> None:
+    http["routes"]["example.org/big"] = pdf_response(PDF_BYTES + b"x" * 100)
+    paper = Paper(title="Big", pdf_url="https://example.org/big.pdf")
+
+    with pytest.raises(DownloadError) as excinfo:
+        download_pdf(paper, tmp_path, max_bytes=len(PDF_BYTES))
+
+    assert "maximum download size" in str(excinfo.value)
+    assert list(tmp_path.glob("*.part")) == []
+    assert list(tmp_path.glob("*.pdf")) == []
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "10"])
+def test_invalid_max_bytes_is_rejected(http: dict, tmp_path: Path, value: Any) -> None:
+    paper = Paper(title="Limit", pdf_url="https://example.org/limit.pdf")
+    with pytest.raises(ConfigurationError, match="max_bytes"):
+        download_pdf(paper, tmp_path, max_bytes=value)  # type: ignore[arg-type]
+    assert http["calls"] == []
+
+
 def test_part_file_is_removed_after_a_failed_download(
     http: dict, tmp_path: Path
 ) -> None:

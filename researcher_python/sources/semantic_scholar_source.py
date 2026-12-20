@@ -30,6 +30,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
+from .._redact import redact
 from ..config import ENV_KEYS, Settings
 from ..errors import NotFoundError, RateLimitError, SourceError
 from ..ids import (
@@ -283,9 +284,11 @@ class SemanticScholarSource(Source):
             )
         except self._requests.RequestException as exc:
             # timeout / connection errors: transport, never "unavailable adapter".
-            raise SourceError(
-                self.name, f"Semantic Scholar request failed: {exc}", cause=exc
-            ) from exc
+            message = redact(
+                f"Semantic Scholar request failed: {exc}",
+                *self.settings.secret_values(),
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
         return self._handle(response)
 
     def _handle(self, response: Any) -> Any:

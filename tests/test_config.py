@@ -86,6 +86,16 @@ def test_empty_env_keeps_the_defaults() -> None:
     assert settings.max_results == 50
 
 
+def test_secret_values_lists_only_configured_credentials() -> None:
+    settings = Settings(
+        email="a@example.com",
+        openalex_api_key="KEY",
+        stackexchange_key="SE",
+    )
+    assert set(settings.secret_values()) == {"a@example.com", "KEY", "SE"}
+    assert Settings().secret_values() == ()
+
+
 # -- retries ---------------------------------------------------------------
 
 

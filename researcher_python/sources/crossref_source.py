@@ -38,6 +38,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from .._redact import redact
 from ..config import Settings
 from ..errors import (
     NotFoundError,
@@ -451,14 +452,22 @@ class CrossrefSource(Source):
             raise map_http_error(self.name, exc) from exc
         except self._exceptions.RequestError as exc:
             # Only reachable for a 2xx whose body is not JSON.
-            raise SourceError(
-                self.name, f"Crossref returned an unusable response: {exc}", cause=exc
-            ) from exc
+            message = redact(
+                f"Crossref returned an unusable response: {exc}",
+                *self.settings.secret_values(),
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
         except self._exceptions.Error as exc:
-            raise SourceError(self.name, f"Crossref request failed: {exc}", cause=exc) from exc
+            message = redact(
+                f"Crossref request failed: {exc}", *self.settings.secret_values()
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
         except RuntimeError as exc:
             # habanero wraps transport-level httpx errors in RuntimeError.
-            raise SourceError(self.name, f"Crossref request failed: {exc}", cause=exc) from exc
+            message = redact(
+                f"Crossref request failed: {exc}", *self.settings.secret_values()
+            )
+            raise SourceError(self.name, message, cause=exc) from exc
 
     def _payload(self, **kwargs: Any) -> dict[str, Any]:
         """Unwrap ``{"message": {...}}`` from whatever shape Crossref returned."""

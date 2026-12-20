@@ -34,6 +34,7 @@ from .errors import ExportError
 from .export import _atomic_text, _label
 from .ids import normalize_title
 from .models import Author, Paper
+from .sources.base import squash_text as _squash
 
 __all__ = [
     "bibtex_entry",
@@ -124,13 +125,6 @@ _CSL_TYPES: tuple[tuple[str, str], ...] = (
 _TITLE_SPLIT = re.compile(r"[^A-Za-z0-9]+")
 _KEY_STRIP = re.compile(r"[^a-z0-9]+")
 _PAGE_SPLIT = re.compile(r"\s*[-\u2013\u2014]\s*")
-
-
-def _squash(value: Any) -> str:
-    """Collapse whitespace and coerce to ``str`` (``""`` for ``None``)."""
-    if value is None:
-        return ""
-    return " ".join(str(value).split())
 
 
 def _fold(value: Any) -> str:

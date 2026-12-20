@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from researcher_python._redact import redact
 from researcher_python.errors import (
     ConfigurationError,
     DownloadError,
@@ -82,6 +83,20 @@ def test_export_error_accepts_a_cause() -> None:
     assert str(error) == "could not write out.json"
     assert error.cause is cause
     assert error.__cause__ is cause
+
+
+def test_redact_hides_configured_secrets_and_credential_query_values() -> None:
+    text = (
+        "GET https://api.example/search?api_key=KEY&email=a%40example.com"
+        "&key=SEKRET&q=keep"
+    )
+    cleaned = redact(text, "SEKRET")
+
+    assert "SEKRET" not in cleaned
+    assert "KEY" not in cleaned
+    assert "a%40example.com" not in cleaned
+    assert "q=keep" in cleaned
+    assert cleaned.count("[REDACTED]") == 3
 
 
 def test_rate_limit_error_carries_retry_after() -> None:
