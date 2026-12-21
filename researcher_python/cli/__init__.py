@@ -530,6 +530,10 @@ def _add_cite_parser(sub) -> None:
     parser.add_argument("identifiers", nargs="*", metavar="IDENTIFIER")
     parser.add_argument("--query", default=None, metavar="TEXT")
     parser.add_argument("--from-file", dest="from_file", metavar="FILE", default=None)
+    parser.add_argument("--label", action="append", dest="labels", metavar="LABEL",
+                        default=None,
+                        help="only records with this triage label (repeatable or "
+                        "comma-separated; applies to --from-file / --workspace)")
     parser.add_argument("--source", action="append", dest="sources", metavar="NAME",
                         default=None)
     parser.add_argument("--get-source", dest="get_source", metavar="NAME", default=None)

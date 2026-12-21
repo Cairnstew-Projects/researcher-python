@@ -216,8 +216,10 @@ python -m researcher_python extract downloads/paper.pdf --template \
 python -m researcher_python summary --from-file results.json \
     --by category,venue,year --top 10 --format markdown
 
-# In-text citations (2020a/2020b disambiguated) keyed by id and cite key
-python -m researcher_python cite --from-file results.json --format json
+# In-text citations (2020a/2020b disambiguated) keyed by id and cite key;
+# --label filters a saved/workspaced set the way bibliography does
+python -m researcher_python cite --from-file results.json \
+    --label core,general --format json
 
 # Handoff optional outline files for the literature review / proposal
 python -m researcher_python handoff research-out/cw1 --out handoff \
@@ -324,7 +326,7 @@ workspace with no log has no honest identification count.
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |
 | `bibliography` | reference list from ids, a query, or `--from-file`; `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
-| `cite` | in-text Harvard citations keyed by id / cite key (same map as handoff) |
+| `cite` | in-text Harvard citations keyed by id / cite key (same map as handoff); `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
 | `matrix` | the Literature Matrix (CSV or Markdown) |
 | `synthesis` | the Synthesis Matrix: `--style cross-tab` (dimension × screening, default) or `--style themes` (theme × source + synthesis column) |
 | `summary` | screening counts per triage label; `--by category,type,venue,year,access,label` adds composition buckets/percentages |

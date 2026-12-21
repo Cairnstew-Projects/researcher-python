@@ -82,6 +82,46 @@ def test_render_outline_contains_structure_and_no_prose_citations() -> None:
     assert OUTLINE_KINDS == ("literature-review", "proposal")
 
 
+def test_cli_cite_filters_a_saved_set_by_label(tmp_path, capsys) -> None:
+    results = tmp_path / "results.json"
+    papers = [
+        _paper("10.1/a", "Alpha study"),
+        _paper("10.1/b", "Beta study", author="Jones, Ada"),
+        _paper("10.1/c", "Excluded study", author="Brown, Bob"),
+    ]
+    papers[1].label_as("general")
+    papers[2].label_as("excluded", "off topic")
+    to_json(papers, results)
+
+    code = main(
+        [
+            "cite",
+            "--from-file",
+            str(results),
+            "--label",
+            "core,general",
+            "--format",
+            "json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert set(payload["map"]) == {"10.1/a", "10.1/b"}
+    assert "10.1/c" not in payload["map"]
+
+
+def test_cli_cite_label_rejects_unknown_names_and_live_inputs(tmp_path, capsys) -> None:
+    results = tmp_path / "results.json"
+    to_json([_paper("10.1/a", "Alpha study")], results)
+
+    assert (
+        main(["cite", "--from-file", str(results), "--label", "maybe"]) == 2
+    )
+    assert "unknown triage label" in capsys.readouterr().err
+    assert main(["cite", "10.1/a", "--label", "core"]) == 2
+    assert "applies to --from-file or --workspace" in capsys.readouterr().err
+
+
 def test_cli_cite_from_file_and_mcp_in_text(tmp_path, capsys) -> None:
     results = tmp_path / "results.json"
     papers = [
