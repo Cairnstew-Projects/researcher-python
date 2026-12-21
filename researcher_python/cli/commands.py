@@ -1116,7 +1116,13 @@ def cmd_cite(args: argparse.Namespace, settings: Settings) -> int:
     """Emit in-text Harvard citations keyed by id/cite key for a set."""
     if getattr(args, "style", "harvard") != "harvard":
         raise ConfigurationError("cite currently supports --style harvard only")
+    raw_labels = getattr(args, "labels", None)
+    if raw_labels and not (getattr(args, "workspace", None) or args.from_file):
+        raise ConfigurationError("--label applies to --from-file or --workspace")
+    labels = _parse_label_filter(raw_labels)
     papers = _matrix_input(args, settings)
+    if labels:
+        papers = [paper for paper in papers if paper.triage_label() in labels]
     entries = bib.harvard_citation_entries(papers)
     if args.format == "json":
         text = json.dumps(
