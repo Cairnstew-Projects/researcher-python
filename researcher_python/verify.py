@@ -368,6 +368,87 @@ def parse_bibtex(text: str) -> list[Reference]:
 
 
 # ---------------------------------------------------------------------- #
+# CSL-JSON / JSON-array parsing
+# ---------------------------------------------------------------------- #
+
+
+def _csl_author(value: Any) -> str:
+    if isinstance(value, Mapping):
+        literal = value.get("literal")
+        if literal:
+            return _strip_braces(str(literal))
+        family = _strip_braces(str(value.get("family") or ""))
+        given = _strip_braces(str(value.get("given") or ""))
+        if family and given:
+            return f"{family}, {given}"
+        return family or given
+    return _strip_braces(str(value)) if isinstance(value, str) else ""
+
+
+def _csl_year(item: Mapping[str, Any]) -> int | None:
+    issued = item.get("issued")
+    if not isinstance(issued, Mapping):
+        return None
+    parts = issued.get("date-parts")
+    if isinstance(parts, Sequence) and not isinstance(parts, (str, bytes)):
+        for part in parts:
+            if (
+                isinstance(part, Sequence)
+                and not isinstance(part, (str, bytes))
+                and part
+            ):
+                value = part[0]
+                if isinstance(value, int) and not isinstance(value, bool):
+                    return value
+                match = re.search(r"(?:19|20)\d{2}", str(value))
+                if match:
+                    return int(match.group(0))
+    literal = issued.get("literal")
+    if literal:
+        match = re.search(r"(?:19|20)\d{2}", str(literal))
+        if match:
+            return int(match.group(0))
+    return None
+
+
+def _reference_from_csl(item: Mapping[str, Any], index: int) -> Reference:
+    title = item.get("title")
+    venue = item.get("container-title")
+    raw_authors = item.get("author")
+    authors: tuple[str, ...] = ()
+    if isinstance(raw_authors, Sequence) and not isinstance(raw_authors, (str, bytes)):
+        authors = tuple(
+            name for name in (_csl_author(author) for author in raw_authors) if name
+        )
+    return Reference(
+        key=str(item.get("id") or ""),
+        doi=normalize_doi(item.get("DOI")),
+        pmid=normalize_pmid(item.get("PMID")),
+        isbn=normalize_isbn(item.get("ISBN")),
+        title=_strip_braces(title) if isinstance(title, str) else "",
+        year=_csl_year(item),
+        authors=authors,
+        venue=_strip_braces(venue) if isinstance(venue, str) else "",
+        raw=json.dumps(dict(item), ensure_ascii=False, sort_keys=True),
+    )
+
+
+def _references_from_json_array(payload: list[Any]) -> list[Reference]:
+    if payload and all(
+        isinstance(item, Mapping) and "sources" in item for item in payload
+    ):
+        return [reference_from_paper(Paper.from_dict(item)) for item in payload]
+    references: list[Reference] = []
+    for index, item in enumerate(payload):
+        if not isinstance(item, Mapping):
+            raise ConfigurationError(
+                f"CSL-JSON item {index} must be an object, got {type(item).__name__}"
+            )
+        references.append(_reference_from_csl(item, index))
+    return references
+
+
+# ---------------------------------------------------------------------- #
 # Inputs / comparison / resolution
 # ---------------------------------------------------------------------- #
 
@@ -415,6 +496,14 @@ def load_references(path: str | Path) -> list[Reference]:
         if suffix == ".jsonl":
             return [reference_from_paper(p) for p in from_jsonl(target)]
         if suffix == ".json":
+            try:
+                payload = json.loads(target.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ConfigurationError(
+                    f"invalid JSON in {target}: {exc}"
+                ) from exc
+            if isinstance(payload, list):
+                return _references_from_json_array(payload)
             return [reference_from_paper(p) for p in read_envelope(target).papers]
     except OSError as exc:
         raise ConfigurationError(f"cannot read {target}: {exc}") from exc

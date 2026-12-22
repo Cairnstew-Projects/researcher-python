@@ -14,7 +14,7 @@ from researcher_python.cli import main
 from researcher_python.config import Settings
 from researcher_python.errors import ConfigurationError, NotFoundError, SourceError
 from researcher_python.export import to_json
-from researcher_python.format import bibtex_entry, render_bibtex
+from researcher_python.format import bibtex_entry, render_bibtex, render_csl_json
 from researcher_python.models import Author, Paper
 from researcher_python.pipeline import PipelineResult
 from researcher_python.verify import (
@@ -106,6 +106,45 @@ def test_load_references_supports_bib_json_jsonl_and_reports_unsupported(
         load_references(bad)
     with pytest.raises(ConfigurationError):
         load_references(tmp_path / "missing.bib")
+
+
+def test_load_references_reads_exported_csl_json_and_paper_arrays(
+    tmp_path: Path,
+) -> None:
+    paper = _paper()
+    csl = tmp_path / "refs.csl.json"
+    csl.write_text(render_csl_json([paper]), encoding="utf-8")
+    refs = load_references(csl)
+    assert len(refs) == 1
+    ref = refs[0]
+    assert ref.key == "10.1000/XYZ"
+    assert ref.doi == "10.1000/xyz"
+    assert ref.title == paper.title
+    assert ref.year == 2024
+    assert ref.authors == ("Lovelace, Ada",)
+    assert ref.venue == "Journal of AI"
+    assert compare_reference(ref, paper) == []
+
+    papers = tmp_path / "papers.json"
+    papers.write_text(json.dumps([paper.to_dict()]), encoding="utf-8")
+    assert load_references(papers)[0].doi == "10.1000/xyz"
+
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(["not an object"]), encoding="utf-8")
+    with pytest.raises(ConfigurationError):
+        load_references(bad)
+
+
+def test_cli_verify_accepts_csl_json_export(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    paper = _paper()
+    _setup_mock(monkeypatch, get=paper)
+    csl = tmp_path / "refs.csl.json"
+    csl.write_text(render_csl_json([paper]), encoding="utf-8")
+    assert main(["verify", "--from-file", str(csl), "--format", "json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["summary"]["verified"] == 1
 
 
 # -- comparison -------------------------------------------------------------
