@@ -437,8 +437,16 @@ def _references_from_json_array(payload: list[Any]) -> list[Reference]:
     if payload and all(
         isinstance(item, Mapping) and "sources" in item for item in payload
     ):
-        return [reference_from_paper(Paper.from_dict(item)) for item in payload]
-    references: list[Reference] = []
+        references: list[Reference] = []
+        for index, item in enumerate(payload):
+            try:
+                references.append(reference_from_paper(Paper.from_dict(item)))
+            except Exception as exc:  # noqa: BLE001 - reported with its location
+                raise ConfigurationError(
+                    f"paper at index {index} could not be read: {exc}"
+                ) from exc
+        return references
+    references = []
     for index, item in enumerate(payload):
         if not isinstance(item, Mapping):
             raise ConfigurationError(

@@ -134,6 +134,13 @@ def test_load_references_reads_exported_csl_json_and_paper_arrays(
     with pytest.raises(ConfigurationError):
         load_references(bad)
 
+    bad_paper = tmp_path / "bad-papers.json"
+    bad_paper.write_text(
+        json.dumps([{"sources": [], "categories": 5}]), encoding="utf-8"
+    )
+    with pytest.raises(ConfigurationError):
+        load_references(bad_paper)
+
 
 def test_cli_verify_accepts_csl_json_export(
     monkeypatch, tmp_path: Path, capsys
