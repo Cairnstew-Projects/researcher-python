@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from researcher_python.config import Settings
 from researcher_python.errors import ConfigurationError, NotFoundError
 from researcher_python.models import Paper
 from researcher_python.sources import create_source, get_source_class, source_names
@@ -234,6 +235,13 @@ def openaire(monkeypatch):
     monkeypatch.setattr(OpenAIRESource, "_gate", type("G", (), {"wait": lambda s: 0})(), raising=False)
     source.calls = calls  # type: ignore[attr-defined]
     return source
+
+
+def test_sources_use_the_settings_timeout() -> None:
+    from researcher_python.sources.openaire_source import OpenAIRESource
+
+    assert OpenAIRESource(Settings(timeout=7.5))._timeout == 7.5
+    assert create_source("acm", Settings(timeout=9.5))._timeout == 9.5
 
 
 class TestOpenAIRESearch:

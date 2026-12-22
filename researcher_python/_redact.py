@@ -23,7 +23,6 @@ _SECRET_QUERY = re.compile(
 def redact(text: object, *secrets: str) -> str:
     """Return ``text`` with configured secrets and URL credential values masked."""
     message = str(text or "")
-    for secret in secrets:
-        if secret:
-            message = message.replace(secret, "[REDACTED]")
+    for secret in sorted((item for item in secrets if item), key=len, reverse=True):
+        message = message.replace(secret, "[REDACTED]")
     return _SECRET_QUERY.sub(r"\1[REDACTED]", message)

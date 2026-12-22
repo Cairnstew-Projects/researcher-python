@@ -347,6 +347,19 @@ def test_connection_error_maps_to_source_error(
     assert excinfo.value.__cause__ is error
 
 
+def test_error_body_is_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = make_source(semantic_scholar_api_key="SECRET_KEY")
+    stub_get(
+        monkeypatch,
+        source,
+        FakeResponse(500, text="failed with SECRET_KEY"),
+    )
+    with pytest.raises(SourceError) as excinfo:
+        source._get("/paper/search")
+    assert "SECRET_KEY" not in str(excinfo.value)
+    assert "[REDACTED]" in str(excinfo.value)
+
+
 def test_non_json_success_maps_to_source_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

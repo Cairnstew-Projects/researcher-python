@@ -99,6 +99,11 @@ def test_redact_hides_configured_secrets_and_credential_query_values() -> None:
     assert cleaned.count("[REDACTED]") == 3
 
 
+def test_redact_hides_a_longer_secret_without_leaking_its_prefix() -> None:
+    cleaned = redact("token=abcdef", "abc", "abcdef")
+    assert cleaned == "token=[REDACTED]"
+
+
 def test_rate_limit_error_carries_retry_after() -> None:
     # Absent means "the server said nothing" -> pipeline falls back to 2s.
     assert RateLimitError("crossref", "throttled").retry_after is None

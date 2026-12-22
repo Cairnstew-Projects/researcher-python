@@ -209,10 +209,14 @@ class OpenAIRESource(Source):
         pdf=False,  # `url` points at a landing page, not a file.
     )
 
-    def __init__(self, settings: Settings | None = None, *, timeout: float = 30.0, **_: object) -> None:
+    def __init__(
+        self, settings: Settings | None = None, *, timeout: float | None = None, **_: object
+    ) -> None:
         super().__init__(settings)
         self._httpx = require_dependency("httpx", self.name)
-        self._timeout = float(timeout)
+        self._timeout = float(
+            self.settings.timeout if timeout is None else timeout
+        )
         # The API is a shared European service; be a polite client.
         self._gate = RateGate(0.5)
 

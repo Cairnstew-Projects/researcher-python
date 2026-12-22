@@ -43,6 +43,7 @@ from . import citation, extract, format as bib, handoff as handoff_mod, matrix, 
 from .config import Settings, load_settings
 from .download import download_pdf
 from .errors import ConfigurationError, ResearcherError
+from .export import load_result_file
 from .models import SORT_MODES, TRIAGE_LABELS, Paper, sort_papers
 from .prisma import render_prisma_markdown
 from .query import (
@@ -1570,7 +1571,7 @@ def _tool_label(
 
     if from_file:
         try:
-            papers = _load_result_file(from_file)
+            papers = load_result_file(from_file)
             outcome = apply_updates(papers, raw_updates, strict=strict)
             target = out_file or from_file
             from .export import to_json
@@ -1657,7 +1658,7 @@ def _tool_prescreen(
 
     if from_file:
         try:
-            papers = _load_result_file(from_file)
+            papers = load_result_file(from_file)
             from .screening import prescreen as _prescreen
 
             report = _prescreen(papers, criteria)
@@ -1933,7 +1934,7 @@ def _papers_for(
             )
         return target.papers
     if from_file:
-        return _load_result_file(from_file)
+        return load_result_file(from_file)
     if identifiers:
         papers: list[Paper] = []
         for identifier in identifiers:
@@ -2041,7 +2042,7 @@ def _tool_bibliography(
                 }
             papers = target.papers
         elif from_file:
-            papers = _load_result_file(from_file)
+            papers = load_result_file(from_file)
         elif identifiers:
             papers = []
             errors: dict[str, str] = {}
@@ -2092,24 +2093,6 @@ def _tool_bibliography(
         "csl_json": bib.render_csl_json,
     }[format]
     return _ok(format=format, count=len(papers), text=renderer(papers), errors=errors)
-
-
-def _load_result_file(path: str) -> list[Paper]:
-    """Read a saved JSON envelope / JSONL stream back into ``Paper`` objects."""
-    import io
-
-    from .export import from_json, from_jsonl
-
-    try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-    except OSError as exc:
-        raise ConfigurationError(f"cannot read {path}: {exc}") from exc
-    if not text.strip():
-        return []
-    if path.endswith(".jsonl"):
-        return from_jsonl(io.StringIO(text))
-    return from_json(io.StringIO(text))
 
 
 def _fail_bad_format(format: str) -> dict[str, Any]:

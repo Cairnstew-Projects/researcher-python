@@ -683,7 +683,7 @@ def import_workspace(
     workspace = Workspace(dest, settings=settings, create=True, round=int(round))
     with workspace._locked():
         workspace.load()
-        current = workspace.papers if mode == "merge" else []
+        current = workspace.papers
         if mode == "merge":
             merged = merge_sets(current, papers)
             final_set = merged.papers

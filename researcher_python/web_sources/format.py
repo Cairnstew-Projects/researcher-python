@@ -30,13 +30,19 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
-import re
-import unicodedata
 from collections.abc import Iterable
 from typing import Any, TextIO
 
 from ..errors import ExportError
 from ..export import _atomic_text, _label
+from ..format import (
+    _KEY_STRIP,
+    _TITLE_SPLIT,
+    _brace_safe,
+    _family,
+    _fold,
+    _unique_key,
+)
 from ..sources.base import squash_text as _squash
 from .base import WebResult
 
@@ -81,9 +87,6 @@ _SITE_TITLES = {
     "stackapps": "Stack Apps",
 }
 
-_TITLE_SPLIT = re.compile(r"[^A-Za-z0-9]+")
-_KEY_STRIP = re.compile(r"[^a-z0-9]+")
-
 #: CSL item type for a Q&A / thread record.  ``webpage`` is the mapping
 #: citation managers use for Stack Overflow; interpreters wanting ``post``
 #: can remap the type at render time.
@@ -93,26 +96,6 @@ CSL_WEB_TYPE = "webpage"
 # ---------------------------------------------------------------------- #
 # Helpers
 # ---------------------------------------------------------------------- #
-
-
-def _fold(value: Any) -> str:
-    text = _squash(value)
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-
-
-def _brace_safe(value: Any) -> str:
-    return _squash(value).replace("{", "").replace("}", "")
-
-
-def _family(name: str) -> str:
-    """Best-effort family word from a display name or username."""
-    text = _squash(name)
-    if not text:
-        return ""
-    if "," in text:
-        return text.split(",", 1)[0].strip()
-    parts = text.split()
-    return parts[-1] if parts else ""
 
 
 def _date_parts(epoch: int | None) -> tuple[int, int, int] | None:
@@ -309,24 +292,6 @@ def _accessed_parts(accessed: str | tuple[int, int, int]) -> tuple[int, int, int
 # ---------------------------------------------------------------------- #
 # Whole-document rendering
 # ---------------------------------------------------------------------- #
-
-
-def _unique_key(base: str, used: set[str]) -> str:
-    """``base``, then ``basea``/``baseb``/... so a document never repeats a key."""
-    if base not in used:
-        used.add(base)
-        return base
-    for index in range(26):
-        candidate = f"{base}{chr(ord('a') + index)}"
-        if candidate not in used:
-            used.add(candidate)
-            return candidate
-    counter = 1
-    while f"{base}{counter}" in used:
-        counter += 1
-    chosen = f"{base}{counter}"
-    used.add(chosen)
-    return chosen
 
 
 def render_web_bibtex(

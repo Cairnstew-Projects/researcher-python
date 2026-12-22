@@ -268,6 +268,22 @@ def test_transport_error_redacts_api_key(
     assert "api_key=[REDACTED]" in message
 
 
+def test_settings_timeout_is_the_default_request_timeout() -> None:
+    assert OpenAlexSource(Settings(timeout=12.5))._timeout == 12.5
+    assert OpenAlexSource(Settings(timeout=12.5), timeout=3.0)._timeout == 3.0
+
+
+def test_error_body_is_redacted() -> None:
+    source = OpenAlexSource(Settings(openalex_api_key="SECRET_KEY"))
+    source._gate.min_interval = 0.0
+    response = FakeResponse(500, {"message": "bad key SECRET_KEY"})
+    source._session.get = lambda url, params=None, timeout=None: response  # type: ignore[method-assign]
+    with pytest.raises(SourceError) as excinfo:
+        source._get("https://api.openalex.org/works", {})
+    assert "SECRET_KEY" not in str(excinfo.value)
+    assert "[REDACTED]" in str(excinfo.value)
+
+
 def test_non_json_success_maps_to_source_error(source: OpenAlexSource) -> None:
     response = FakeResponse(200, None)
     response.json = lambda: (_ for _ in ()).throw(ValueError("nope"))  # type: ignore[method-assign]
