@@ -33,6 +33,10 @@ def load_fixture() -> dict[str, Any]:
 # ---------------------------------------------------------------------- #
 
 
+def test_web_source_uses_the_settings_timeout() -> None:
+    assert StackExchangeSource(Settings(timeout=4.5))._timeout == 4.5
+
+
 def test_parse_question_maps_common_fields() -> None:
     item = load_fixture()["items"][0]
     record = parse_stackexchange_question(item)

@@ -306,7 +306,10 @@ class SemanticScholarSource(Source):
                     self.name, "Semantic Scholar returned non-JSON", cause=exc
                 ) from exc
 
-        detail = squash_text(getattr(response, "text", ""))
+        detail = redact(
+            squash_text(getattr(response, "text", "")),
+            *self.settings.secret_values(),
+        )
         if status == 404:
             raise NotFoundError(self.name, detail or "Semantic Scholar has no such paper")
         if status == 429:

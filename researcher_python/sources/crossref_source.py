@@ -347,7 +347,7 @@ def parse_crossref_reference(entry: Mapping[str, Any]) -> Paper | None:
     return paper
 
 
-def map_http_error(source: str, exc: Any) -> ResearcherError:
+def map_http_error(source: str, exc: Any, *secrets: str) -> ResearcherError:
     """Map one Crossref HTTP failure onto the package's error hierarchy.
 
     ``exc`` is an ``httpx.HTTPStatusError`` in production; the mapping only
@@ -356,7 +356,7 @@ def map_http_error(source: str, exc: Any) -> ResearcherError:
     """
     response = getattr(exc, "response", None)
     status = _int(getattr(response, "status_code", 0)) or 0
-    detail = _response_text(response)
+    detail = redact(_response_text(response), *secrets)
     return _map_status(
         source, status, detail, parse_retry_after(getattr(response, "headers", None)), exc
     )
@@ -414,16 +414,19 @@ class CrossrefSource(Source):
         self,
         settings: Settings | None = None,
         *,
-        timeout: float = 30.0,
+        timeout: float | None = None,
         **_: object,
     ) -> None:
         super().__init__(settings)
         self._httpx = require_dependency("httpx", self.name)
         habanero = require_dependency("habanero", self.name)
         self._exceptions = require_dependency("habanero.exceptions", self.name)
+        self._timeout = float(
+            self.settings.timeout if timeout is None else timeout
+        )
         options: dict[str, Any] = {
             "ua_string": "researcher-python/0.1",
-            "timeout": float(timeout),
+            "timeout": self._timeout,
         }
         if self.settings.email:
             options["mailto"] = self.settings.email
@@ -449,7 +452,9 @@ class CrossrefSource(Source):
         try:
             return self._cr.works(**kwargs)
         except self._httpx.HTTPStatusError as exc:
-            raise map_http_error(self.name, exc) from exc
+            raise map_http_error(
+                self.name, exc, *self.settings.secret_values()
+            ) from exc
         except self._exceptions.RequestError as exc:
             # Only reachable for a 2xx whose body is not JSON.
             message = redact(

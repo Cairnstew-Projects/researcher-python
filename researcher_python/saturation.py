@@ -20,6 +20,7 @@ from typing import Any
 
 from .errors import ConfigurationError
 from .models import Paper
+from .prisma import _as_int, _entry_identified
 from .vocabulary import mine_vocabulary
 
 __all__ = [
@@ -32,31 +33,6 @@ __all__ = [
 ]
 
 DEFAULT_NEW_RATIO_THRESHOLD = 0.05
-
-
-def _as_int(value: Any) -> int:
-    if isinstance(value, bool):
-        return 0
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, str):
-        try:
-            return int(value)
-        except ValueError:
-            return 0
-    return 0
-
-
-def _entry_identified(entry: Mapping[str, Any]) -> int:
-    by_source = entry.get("by_source") or {}
-    if isinstance(by_source, Mapping) and by_source:
-        return sum(_as_int(v) for v in by_source.values())
-    outcome = entry.get("outcome") or {}
-    if isinstance(outcome, Mapping):
-        return _as_int(outcome.get("returned", outcome.get("kept", 0)))
-    return 0
 
 
 def _paper_key(paper: Paper) -> str:

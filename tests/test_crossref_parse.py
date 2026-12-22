@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
+from researcher_python.config import Settings
 from researcher_python.errors import (
     NotFoundError,
     RateLimitError,
@@ -219,6 +220,16 @@ def _http_error(
     with pytest.raises(httpx.HTTPStatusError) as excinfo:
         response.raise_for_status()
     return excinfo.value
+
+
+def test_crossref_uses_the_settings_timeout() -> None:
+    assert CrossrefSource(Settings(timeout=8.5))._timeout == 8.5
+
+
+def test_map_http_error_redacts_configured_secrets() -> None:
+    error = map_http_error("crossref", _http_error(400, text="bad KEY"), "KEY")
+    assert "KEY" not in str(error)
+    assert "[REDACTED]" in str(error)
 
 
 def test_404_maps_to_not_found() -> None:

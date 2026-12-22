@@ -212,7 +212,7 @@ class WebThrottle:
 
 
 def classify_web_error(
-    source: str, payload: Any, status: int
+    source: str, payload: Any, status: int, *secrets: str
 ) -> ResearcherError:
     """Turn a non-200 response into the right exception.
 
@@ -228,7 +228,7 @@ def classify_web_error(
     if isinstance(payload, Mapping):
         name = squash_text(payload.get("error_name"))
         message = squash_text(payload.get("error_message")) or message
-    message = message or f"{source} returned HTTP {status}"
+    message = redact(message or f"{source} returned HTTP {status}", *secrets)
 
     if name == "throttle_violation" or status == 429:
         return RateLimitError(source, message or "rate limit exceeded")
@@ -266,10 +266,16 @@ class WebSource(abc.ABC):
     default_interval: float = 1.0
 
     def __init__(
-        self, settings: Settings | None = None, *, timeout: float = 30.0, **_: object
+        self,
+        settings: Settings | None = None,
+        *,
+        timeout: float | None = None,
+        **_: object,
     ) -> None:
         self.settings = settings if settings is not None else Settings()
-        self._timeout = float(timeout)
+        self._timeout = float(
+            self.settings.timeout if timeout is None else timeout
+        )
         self._throttle = WebThrottle(self.default_interval)
         #: Wrapper metadata from the most recent successful response
         #: (``quota_*``, ``backoff``, ...); empty until the first request.
@@ -350,8 +356,10 @@ class WebSource(abc.ABC):
 
         if response.status_code != 200:
             raise classify_web_error(
-                self.name, payload if isinstance(payload, Mapping) else None,
+                self.name,
+                payload if isinstance(payload, Mapping) else None,
                 response.status_code,
+                *self.settings.secret_values(),
             )
 
         if not isinstance(payload, Mapping):

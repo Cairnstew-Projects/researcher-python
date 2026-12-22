@@ -153,7 +153,7 @@ class RedditSource(WebSource):
         *,
         subreddit: str = "",
         time_range: str = "all",
-        timeout: float = 30.0,
+        timeout: float | None = None,
         **kwargs: object,
     ) -> None:
         super().__init__(settings, timeout=timeout, **kwargs)
@@ -215,10 +215,11 @@ class RedditSource(WebSource):
                 )
             if response.status_code == 429:
                 raise RateLimitError(self.name, "reddit token endpoint rate limited")
-            message = (
+            message = redact(
                 squash_text(body.get("message"))
                 if isinstance(body, Mapping)
-                else ""
+                else "",
+                *self.settings.secret_values(),
             )
             raise SourceError(
                 self.name,

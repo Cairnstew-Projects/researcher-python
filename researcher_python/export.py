@@ -23,6 +23,7 @@ record names its ``index`` (JSON) or ``line`` (JSONL).
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from collections.abc import Iterable, Iterator, Mapping
@@ -33,7 +34,7 @@ from typing import Any, TextIO
 
 from ._atomic import atomic_text_file
 from ._time import now_utc
-from .errors import ExportError
+from .errors import ConfigurationError, ExportError
 from .models import Paper
 
 __all__ = [
@@ -207,6 +208,32 @@ def from_jsonl(src: str | os.PathLike[str] | TextIO) -> list[Paper]:
     except OSError as exc:
         raise ExportError(f"could not read {_label(src)}: {exc}", cause=exc) from exc
     return papers
+
+
+def load_result_file(path: str | os.PathLike[str]) -> list[Paper]:
+    """Read a saved result file for CLI/MCP input.
+
+    ``.jsonl`` is parsed line by line; anything else is a JSON envelope.  A
+    blank file is an empty set.  Unreadable or malformed input is reported as
+    :class:`~researcher_python.errors.ConfigurationError` because it is a
+    caller-supplied path, not an export failure.
+    """
+    target = Path(path)
+    try:
+        if target.suffix.lower() == ".jsonl":
+            return from_jsonl(target)
+        with open(target, encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError as exc:
+        raise ConfigurationError(f"cannot read {target}: {exc}") from exc
+    except ExportError as exc:
+        raise ConfigurationError(str(exc)) from exc
+    if not text.strip():
+        return []
+    try:
+        return from_json(io.StringIO(text))
+    except ExportError as exc:
+        raise ConfigurationError(str(exc)) from exc
 
 
 def _check_version(payload: Mapping[str, Any]) -> None:

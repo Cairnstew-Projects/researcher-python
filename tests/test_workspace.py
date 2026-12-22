@@ -544,6 +544,19 @@ def test_import_merge_folds_disjoint_round_files(tmp_path: Path) -> None:
     assert provenance["no_log_records"] == 5
 
 
+def test_import_snapshot_preserves_a_reader_label(tmp_path: Path) -> None:
+    imported = tmp_path / "legacy.json"
+    export.to_json([_paper("10.1/a", title="Revised title")], imported)
+    workspace = Workspace(tmp_path / "ws", settings=Settings())
+    workspace.record_search(_params("first"), _result([_paper("10.1/a", title="Old")]))
+    workspace.label(ids=["10.1/a"], set_label="core")
+
+    import_workspace(tmp_path / "ws", imported, mode="snapshot")
+
+    stored = Workspace(tmp_path / "ws", settings=Settings(), create=False).papers
+    assert [paper.triage_label() for paper in stored] == ["core"]
+
+
 def test_record_search_defaults_to_the_workspace_round(ws: Workspace) -> None:
     ws.set_round(5)
     # No explicit round: the live workspace round wins, not SearchParams' default.

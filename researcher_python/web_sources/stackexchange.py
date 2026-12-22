@@ -119,7 +119,7 @@ class StackExchangeSource(WebSource):
         settings: Settings | None = None,
         *,
         site: str = "stackoverflow",
-        timeout: float = 30.0,
+        timeout: float | None = None,
         **kwargs: object,
     ) -> None:
         super().__init__(settings, timeout=timeout, **kwargs)

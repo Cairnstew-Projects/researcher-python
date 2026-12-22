@@ -337,13 +337,17 @@ class OpenAlexSource(Source):
         search=True, get=True, references=True, citations=True, pdf=True, enrich=True
     )
 
-    def __init__(self, settings: Settings | None = None, *, timeout: float = 30.0, **_: object) -> None:
+    def __init__(
+        self, settings: Settings | None = None, *, timeout: float | None = None, **_: object
+    ) -> None:
         super().__init__(settings)
         # Import lazily so ``import researcher_python`` never needs requests.
         import requests  # noqa: PLC0415 - intentional lazy dependency
 
         self._requests = requests
-        self._timeout = float(timeout)
+        self._timeout = float(
+            self.settings.timeout if timeout is None else timeout
+        )
         self._session = requests.Session()
         agent = "researcher-python/0.1"
         if self.settings.email:
@@ -391,7 +395,9 @@ class OpenAlexSource(Source):
                 except ValueError as exc:
                     raise SourceError(self.name, "OpenAlex returned non-JSON", cause=exc) from exc
 
-            last_detail = _error_detail(response)
+            last_detail = redact(
+                _error_detail(response), *self.settings.secret_values()
+            )
             if response.status_code == 404:
                 raise NotFoundError(self.name, last_detail or "not found in OpenAlex")
             if response.status_code == 429 or response.status_code == 503:
