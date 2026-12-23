@@ -1706,7 +1706,10 @@ class Workspace:
                 results = child / RESULTS_FILE
                 if not results.is_file():
                     continue
-                papers, _meta = _load_any_results(results)
+                try:
+                    papers, _meta = _load_any_results(results)
+                except WorkspaceError:
+                    continue
                 snapshots[int(match.group(1))] = papers
         return saturation_report(
             self.log_entries(),
