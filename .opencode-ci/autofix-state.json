@@ -25,6 +25,14 @@
         }
       ]
     },
+    "flow-slop": {
+      "attempts": [
+        {
+          "at": "2026-12-23T03:16:40.64165852Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-24": {
       "attempts": [
         {
@@ -226,6 +234,11 @@
       "type": "attempt",
       "fingerprint": "flow-feature",
       "at": "2026-12-23T03:16:18.987016827Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "flow-slop",
+      "at": "2026-12-23T03:16:40.64165852Z"
     }
   ]
 }
