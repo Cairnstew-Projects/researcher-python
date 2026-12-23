@@ -39,6 +39,7 @@ registered MCP server work from an Obsidian vault.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -49,6 +50,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from . import export, pipeline
@@ -75,10 +77,11 @@ from .screening import (
 from .snowball import expand as snowball_expand
 from .sources import DEFAULT_SOURCES
 
+fcntl: ModuleType | None
 try:  # POSIX (Linux/macOS).  A no-op elsewhere; the package targets both.
-    import fcntl
+    fcntl = importlib.import_module("fcntl")
 except ImportError:  # pragma: no cover - non-POSIX only
-    fcntl = None  # type: ignore[assignment]
+    fcntl = None
 
 __all__ = [
     "LOG_JSONL",

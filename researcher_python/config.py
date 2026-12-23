@@ -257,7 +257,7 @@ def _load_dotenv(
     must not stop a caller who exported the variables by hand.
     """
     try:
-        from dotenv import load_dotenv  # type: ignore[import-not-found]
+        from dotenv import load_dotenv
     except ImportError:  # pragma: no cover - optional convenience
         return
 

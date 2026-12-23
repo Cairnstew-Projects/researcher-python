@@ -146,7 +146,7 @@ def _first(value: Any) -> str:
 
 def _int(value: Any) -> int | None:
     try:
-        return int(value)  # type: ignore[arg-type]
+        return int(value)
     except (TypeError, ValueError):
         return None
 
