@@ -29,10 +29,11 @@ def _load_script():
     spec = importlib.util.spec_from_file_location(
         "verify_live", ROOT / "scripts" / "verify_live.py"
     )
-    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
     # dataclasses resolves annotations through sys.modules[cls.__module__].
     sys.modules["verify_live"] = module
-    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    spec.loader.exec_module(module)
     return module
 
 

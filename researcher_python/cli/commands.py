@@ -685,7 +685,7 @@ def _detail_view(paper: Paper) -> str:
 def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
     """Fetch a PDF per identifier or saved record; keep going after failures."""
     workspace_path = getattr(args, "workspace", None)
-    from_file = getattr(args, "from_file", None)
+    from_file: str | None = getattr(args, "from_file", None)
     identifiers = list(getattr(args, "identifiers", None) or ())
     if workspace_path and from_file:
         raise ConfigurationError("give --workspace or --from-file, not both")
@@ -708,7 +708,7 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
         if workspace_path:
             papers = Workspace(workspace_path, settings=settings).papers
         else:
-            papers = export.load_result_file(from_file)  # type: ignore[arg-type]
+            papers = export.load_result_file(from_file)
         if labels:
             papers = [p for p in papers if p.triage_label() in labels]
         candidates = [
@@ -1445,8 +1445,10 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
     screening a few hundred records practical.
     """
     workspace_path = getattr(args, "workspace", None)
-    from_file = getattr(args, "from_file", None)
-    if bool(workspace_path) == bool(from_file):
+    from_file: str | None = getattr(args, "from_file", None)
+    if not workspace_path and not from_file:
+        raise ConfigurationError("give exactly one of a FILE or --workspace DIR")
+    if workspace_path and from_file:
         raise ConfigurationError("give exactly one of a FILE or --workspace DIR")
     if workspace_path and getattr(args, "out", None):
         raise ConfigurationError("--out is for a standalone FILE, not --workspace")
@@ -1483,7 +1485,7 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
             return 1
         return 0
 
-    papers = export.load_result_file(from_file)  # type: ignore[arg-type]
+    papers = export.load_result_file(from_file)
     if not papers:
         raise ConfigurationError(f"{from_file} holds no records")
     outcome = apply_updates(papers, raw_updates, strict=strict)
@@ -1534,8 +1536,10 @@ def _prescreen_criteria(args: argparse.Namespace) -> PrescreenCriteria:
 def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
     """Flag obvious exclusions by rule; apply only with ``--apply``."""
     workspace_path = getattr(args, "workspace", None)
-    from_file = getattr(args, "from_file", None)
-    if bool(workspace_path) == bool(from_file):
+    from_file: str | None = getattr(args, "from_file", None)
+    if not workspace_path and not from_file:
+        raise ConfigurationError("give exactly one of a FILE or --workspace DIR")
+    if workspace_path and from_file:
         raise ConfigurationError("give exactly one of a FILE or --workspace DIR")
     criteria = _prescreen_criteria(args)
 
@@ -1547,7 +1551,7 @@ def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
             limit=getattr(args, "limit", 50),
         )
     else:
-        papers = export.load_result_file(from_file)  # type: ignore[arg-type]
+        papers = export.load_result_file(from_file)
         report = prescreen(papers, criteria)
         applied = 0
         if getattr(args, "apply", False):
