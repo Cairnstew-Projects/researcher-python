@@ -30,8 +30,7 @@ import unicodedata
 from collections.abc import Iterable
 from typing import Any, TextIO
 
-from .errors import ExportError
-from .export import _atomic_text, _label
+from .export import write_text
 from .ids import normalize_title
 from .models import Author, Paper
 from .sources.base import squash_text as _squash
@@ -453,25 +452,17 @@ def render_csl_json(papers: Iterable[Paper]) -> str:
 
 def to_bibtex(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> None:
     """Write :func:`render_bibtex` to a path or an open file object."""
-    _write(render_bibtex(papers), dest)
+    write_text(render_bibtex(papers), dest)
 
 
 def to_ris(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> None:
     """Write :func:`render_ris` to a path or an open file object."""
-    _write(render_ris(papers), dest)
+    write_text(render_ris(papers), dest)
 
 
 def to_csl_json(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> None:
     """Write :func:`render_csl_json` to a path or an open file object."""
-    _write(render_csl_json(papers), dest)
-
-
-def _write(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
-    try:
-        with _atomic_text(dest) as handle:
-            handle.write(text)
-    except OSError as exc:
-        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
+    write_text(render_csl_json(papers), dest)
 
 
 # ---------------------------------------------------------------------- #
@@ -802,4 +793,4 @@ def to_harvard(
     accessed: str = "",
 ) -> None:
     """Write :func:`render_harvard` to a path or an open file object."""
-    _write(render_harvard(papers, accessed=accessed), dest)
+    write_text(render_harvard(papers, accessed=accessed), dest)

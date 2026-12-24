@@ -34,7 +34,7 @@ from datetime import date
 from typing import TextIO
 
 from .errors import ExportError
-from .export import _atomic_text, _label
+from .export import write_text
 from .format import _squash, bibtex_key, bibtex_pairs
 from .models import TRIAGE_LABELS, Paper
 from .work_types import bibliography_source_type, normalize_work_type
@@ -690,14 +690,6 @@ def _gate(papers: Iterable[Paper], require_screening: bool) -> dict[str, object]
 # ---------------------------------------------------------------------- #
 
 
-def _write(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
-    try:
-        with _atomic_text(dest) as handle:
-            handle.write(text)
-    except OSError as exc:
-        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
-
-
 def to_matrix_csv(
     papers: Iterable[Paper],
     dest: str | os.PathLike[str] | TextIO,
@@ -707,7 +699,7 @@ def to_matrix_csv(
     cite_keys: Mapping[str, str] | None = None,
 ) -> None:
     """Write :func:`render_matrix_csv` to a path or an open file object."""
-    _write(
+    write_text(
         render_matrix_csv(
             papers, columns, require_screening=require_screening, cite_keys=cite_keys
         ),
@@ -724,7 +716,7 @@ def to_matrix_markdown(
     cite_keys: Mapping[str, str] | None = None,
 ) -> None:
     """Write :func:`render_matrix_markdown` to a path or an open file object."""
-    _write(
+    write_text(
         render_matrix_markdown(
             papers,
             columns,
@@ -743,7 +735,7 @@ def to_synthesis_csv(
     require_screening: bool = False,
 ) -> None:
     """Write :func:`render_synthesis_csv` to a path or an open file object."""
-    _write(
+    write_text(
         render_synthesis_csv(papers, dimension, require_screening=require_screening),
         dest,
     )
@@ -757,7 +749,7 @@ def to_synthesis_markdown(
     require_screening: bool = False,
 ) -> None:
     """Write :func:`render_synthesis_markdown` to a path or an open file object."""
-    _write(
+    write_text(
         render_synthesis_markdown(
             papers, dimension, require_screening=require_screening
         ),

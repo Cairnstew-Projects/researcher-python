@@ -90,6 +90,14 @@ _CAPTURED = frozenset(
 _RATE_HEADERS = ("X-Ratelimit-Used", "X-Ratelimit-Remaining", "X-Ratelimit-Reset")
 
 
+def _normalise_subreddit(value: str) -> str:
+    """Strip an optional ``r/`` (or ``/r/``) prefix without eating name letters."""
+    text = str(value or "").strip().lstrip("/")
+    if text.lower().startswith("r/"):
+        text = text[2:]
+    return text.strip("/")
+
+
 def parse_reddit_link(item: Mapping[str, Any], source: str = "reddit") -> WebResult:
     """Turn one Reddit link object into a :class:`~researcher_python.web_sources.base.WebResult`.
 
@@ -158,10 +166,14 @@ class RedditSource(WebSource):
     ) -> None:
         super().__init__(settings, timeout=timeout, **kwargs)
         #: Subreddit scope (``restrict_sr`` + ``sr``); "" searches everywhere.
-        self.subreddit = (subreddit or "").strip().lstrip("r/")
-        self.time_range = (
-            time_range if time_range in REDDIT_TIME_RANGES else "all"
-        )
+        self.subreddit = _normalise_subreddit(subreddit)
+        chosen_range = str(time_range or "all").strip().lower()
+        if chosen_range not in REDDIT_TIME_RANGES:
+            raise ConfigurationError(
+                f"unknown reddit time range {time_range!r}; expected one of "
+                f"{', '.join(REDDIT_TIME_RANGES)}"
+            )
+        self.time_range = chosen_range
         self._token: str | None = None
         self._token_expires = 0.0
         #: ``after`` cursor for the *next* page of the current search.
@@ -200,13 +212,6 @@ class RedditSource(WebSource):
                 f"reddit token request failed: {exc}", *self.settings.secret_values()
             )
             raise SourceError(self.name, message, cause=exc) from exc
-        try:
-            body = response.json()
-        except ValueError as exc:
-            raise SourceError(
-                self.name, "reddit token endpoint returned non-JSON", cause=exc
-            ) from exc
-
         if response.status_code != 200:
             if response.status_code in (401, 403):
                 raise ConfigurationError(
@@ -215,6 +220,10 @@ class RedditSource(WebSource):
                 )
             if response.status_code == 429:
                 raise RateLimitError(self.name, "reddit token endpoint rate limited")
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
             message = redact(
                 squash_text(body.get("message"))
                 if isinstance(body, Mapping)
@@ -225,6 +234,13 @@ class RedditSource(WebSource):
                 self.name,
                 message or f"reddit token endpoint returned HTTP {response.status_code}",
             )
+
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise SourceError(
+                self.name, "reddit token endpoint returned non-JSON", cause=exc
+            ) from exc
 
         if not isinstance(body, Mapping):
             raise SourceError(self.name, "reddit token endpoint returned an unexpected payload")

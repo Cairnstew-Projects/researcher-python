@@ -65,6 +65,14 @@ def test_log_level_still_configures_the_package_logger() -> None:
     assert logging.getLogger("researcher_python").level == logging.WARNING
 
 
+def test_log_level_from_settings_is_used_when_flag_is_omitted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stub_settings(monkeypatch, Settings(log_level="ERROR"))
+    assert main(["info"]) == 0
+    assert logging.getLogger("researcher_python").level == logging.ERROR
+
+
 def test_usage_error_exits_two() -> None:
     with pytest.raises(SystemExit) as exc:
         main(["--not-a-flag"])

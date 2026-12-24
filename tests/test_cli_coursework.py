@@ -68,6 +68,26 @@ class TestMatrixCommands:
     def test_an_unknown_column_is_a_usage_error(self, results_file, capsys) -> None:
         assert main(["matrix", "--from-file", str(results_file), "--columns", "nope"]) == 2
 
+    def test_output_write_failure_is_a_one_line_runtime_error(
+        self, results_file, tmp_path, capsys
+    ) -> None:
+        blocker = tmp_path / "not-a-directory"
+        blocker.write_text("x", encoding="utf-8")
+        code = main(
+            [
+                "matrix",
+                "--from-file",
+                str(results_file),
+                "--out",
+                str(blocker / "matrix.csv"),
+            ]
+        )
+        captured = capsys.readouterr()
+        assert code == 1
+        assert "could not write" in captured.err
+        assert "Traceback" not in captured.err
+        assert captured.out == ""
+
     def test_no_input_is_a_usage_error(self, capsys) -> None:
         assert main(["matrix"]) == 2
         assert "from-file" in capsys.readouterr().err

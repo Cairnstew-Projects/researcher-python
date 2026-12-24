@@ -45,6 +45,7 @@ __all__ = [
     "read_envelope",
     "to_json",
     "to_jsonl",
+    "write_text",
 ]
 
 #: Bump only when :meth:`Paper.to_dict` changes shape incompatibly.
@@ -98,6 +99,15 @@ def to_jsonl(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> 
                     )
                 )
                 handle.write("\n")
+    except OSError as exc:
+        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
+
+
+def write_text(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
+    """Write ``text`` to a path atomically (or a file object), raising ExportError."""
+    try:
+        with _atomic_text(dest) as handle:
+            handle.write(text)
     except OSError as exc:
         raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
 

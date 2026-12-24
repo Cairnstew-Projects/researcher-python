@@ -314,3 +314,33 @@ def test_web_search_unknown_source_raises_without_any_retry(
 
     with pytest.raises(ConfigurationError):
         web_search("x")
+
+def test_get_classifies_non_json_error_responses_by_status() -> None:
+    class _Response:
+        status_code = 429
+
+        def json(self) -> Any:
+            raise ValueError("HTML body")
+
+    source = StackExchangeSource(Settings())
+    source._throttle.min_interval = 0.0
+    source._session = SimpleNamespace(get=lambda *a, **k: _Response())  # type: ignore[assignment]
+
+    with pytest.raises(RateLimitError):
+        source._get("/search", {})
+
+
+def test_get_reports_non_json_server_error_with_its_status() -> None:
+    class _Response:
+        status_code = 503
+
+        def json(self) -> Any:
+            raise ValueError("HTML body")
+
+    source = StackExchangeSource(Settings())
+    source._throttle.min_interval = 0.0
+    source._session = SimpleNamespace(get=lambda *a, **k: _Response())  # type: ignore[assignment]
+
+    with pytest.raises(SourceError) as excinfo:
+        source._get("/search", {})
+    assert "HTTP 503" in str(excinfo.value)

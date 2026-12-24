@@ -152,7 +152,7 @@ def parse_openaire_result(result: Any) -> Paper:
             )
     paper.authors = authors
 
-    accepted = _text(record.get("dateofacceptance")) or _text(record.get("dateofacceptance"))
+    accepted = _text(record.get("dateofacceptance"))
     paper.published = accepted
     parsed_year = year_from_date(accepted)
     paper.year = parsed_year

@@ -33,8 +33,7 @@ import os
 from collections.abc import Iterable
 from typing import Any, TextIO
 
-from ..errors import ExportError
-from ..export import _atomic_text, _label
+from ..export import write_text
 from ..format import (
     _KEY_STRIP,
     _TITLE_SPLIT,
@@ -106,7 +105,10 @@ def _date_parts(epoch: int | None) -> tuple[int, int, int] | None:
     """
     if isinstance(epoch, bool) or not isinstance(epoch, (int, float)) or epoch <= 0:
         return None
-    date = _dt.datetime.fromtimestamp(float(epoch), tz=_dt.timezone.utc).date()
+    try:
+        date = _dt.datetime.fromtimestamp(float(epoch), tz=_dt.timezone.utc).date()
+    except (OverflowError, OSError, ValueError):
+        return None
     return date.year, date.month, date.day
 
 
@@ -339,7 +341,7 @@ def web_to_bibtex(
     accessed: str | tuple[int, int, int] | None = None,
 ) -> None:
     """Write :func:`render_web_bibtex` to a path or an open file object."""
-    _write(render_web_bibtex(results, accessed=accessed), dest)
+    write_text(render_web_bibtex(results, accessed=accessed), dest)
 
 
 def web_to_ris(
@@ -349,7 +351,7 @@ def web_to_ris(
     accessed: str | tuple[int, int, int] | None = None,
 ) -> None:
     """Write :func:`render_web_ris` to a path or an open file object."""
-    _write(render_web_ris(results, accessed=accessed), dest)
+    write_text(render_web_ris(results, accessed=accessed), dest)
 
 
 def web_to_csl_json(
@@ -359,12 +361,4 @@ def web_to_csl_json(
     accessed: str | tuple[int, int, int] | None = None,
 ) -> None:
     """Write :func:`render_web_csl_json` to a path or an open file object."""
-    _write(render_web_csl_json(results, accessed=accessed), dest)
-
-
-def _write(text: str, dest: str | os.PathLike[str] | TextIO) -> None:
-    try:
-        with _atomic_text(dest) as handle:
-            handle.write(text)
-    except OSError as exc:
-        raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
+    write_text(render_web_csl_json(results, accessed=accessed), dest)

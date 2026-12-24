@@ -79,9 +79,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--log-level",
-        default="INFO",
+        default=None,
         choices=_LOG_LEVELS,
-        help="logging level for the package logger (default: INFO)",
+        help="logging level for the package logger "
+        "(default: RESEARCHER_LOG_LEVEL, else INFO)",
     )
 
     sub = parser.add_subparsers(dest="command")
@@ -903,17 +904,20 @@ _HANDLERS: dict[str, Handler] = {
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    setup_logging(args.log_level)
+    effective_level = args.log_level or "INFO"
 
     if not args.command:
+        setup_logging(effective_level)
         parser.print_help()
         return 0
 
     try:
         settings = load_settings()
+        effective_level = args.log_level or settings.log_level
+        setup_logging(effective_level)
         return int(_HANDLERS[args.command](args, settings))
     except ResearcherError as exc:
-        return _report(exc, args.log_level)
+        return _report(exc, effective_level)
 
 
 def _report(exc: ResearcherError, log_level: str) -> int:
