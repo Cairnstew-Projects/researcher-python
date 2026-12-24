@@ -227,7 +227,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--source", dest="source", metavar="NAME", default=None, help="use only this source"
     )
     get.add_argument(
-        "--format", choices=("table", "json"), default="table", help="output format"
+        "--format",
+        choices=("table", "json", *_BIB_FORMATS),
+        default="table",
+        help="output format (citation formats render one reference entry)",
+    )
+    get.add_argument(
+        "--accessed",
+        default="",
+        metavar="DATE",
+        help="access date used in harvard 'Available at' links",
     )
 
     download = sub.add_parser("download", help="download PDFs for identifiers")

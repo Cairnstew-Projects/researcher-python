@@ -645,12 +645,14 @@ def _search_markdown(papers: list[Paper]) -> str:
 
 
 def cmd_get(args: argparse.Namespace, settings: Settings) -> int:
-    """Resolve one identifier and print a detail view (or its ``to_dict()``)."""
+    """Resolve one identifier and print a detail view, JSON or reference entry."""
     paper = pipeline.get(args.identifier, source=args.source, settings=settings)
     if args.format == "json":
         print(json.dumps(paper.to_dict(), indent=2, ensure_ascii=False, sort_keys=False))
-    else:
+    elif args.format == "table":
         print(_detail_view(paper))
+    else:
+        _emit([paper], args)
     return 0
 
 
