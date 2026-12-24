@@ -118,9 +118,10 @@ python -m researcher_python info
 python -m researcher_python search "transformer attention" \
     --source openalex --source arxiv --max 10 --sort year
 
-# One record, as a detail view or as a single JSON object
+# One record, as a detail view, a single JSON object or one reference entry
 python -m researcher_python get 10.1103/PhysRevLett.116.061102
 python -m researcher_python get 1706.03762 --format json
+python -m researcher_python get 1706.03762 --format bibtex
 
 # Work-type policy: grants and standards are excluded by default. Datasets are
 # not — they can be legitimate hits, and `prescreen` flags them later.
@@ -321,7 +322,7 @@ workspace with no log has no honest identification count.
 | `sources` | registered sources, capabilities and whether each builds |
 | `info` | version, Python version, settings (secrets as set/unset) |
 | `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
-| `get` | one record by DOI, arXiv id, PMID or ISBN |
+| `get` | one record by DOI, arXiv id, PMID or ISBN; `--format harvard/bibtex/ris/csl` renders one reference entry |
 | `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`) |
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |

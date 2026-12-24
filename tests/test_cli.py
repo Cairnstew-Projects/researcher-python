@@ -812,6 +812,60 @@ def test_get_json_is_a_single_paper_object(
     assert "papers" not in payload
 
 
+@pytest.mark.parametrize(
+    ("fmt", "expected"),
+    [
+        ("bibtex", "@misc{lovelace2021resolved"),
+        ("ris", "TY  - GEN"),
+        ("csl", '"title": "Resolved record"'),
+        ("harvard", "Lovelace, A. and Turing, A. (2021) Resolved record."),
+    ],
+)
+def test_get_renders_one_record_in_citation_formats(
+    world: None,
+    capsys: pytest.CaptureFixture[str],
+    fmt: str,
+    expected: str,
+) -> None:
+    BEHAVIOUR["alpha"] = {"get_paper": GET_PAPER}
+
+    code = main(["get", "10.1/resolved", "--source", "alpha", "--format", fmt])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert expected in out
+
+
+def test_get_harvard_accepts_accessed_date(
+    world: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    BEHAVIOUR["alpha"] = {
+        "get_paper": make_paper(
+            title="Resolved record",
+            authors=[Author(name="Ada Lovelace")],
+            year=2021,
+            url="https://example.org/resolved",
+        )
+    }
+
+    code = main(
+        [
+            "get",
+            "10.1/resolved",
+            "--source",
+            "alpha",
+            "--format",
+            "harvard",
+            "--accessed",
+            "22 October 2026",
+        ]
+    )
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "(Accessed: 22 October 2026)" in out
+
+
 def test_get_not_found_exits_one(
     world: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
