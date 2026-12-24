@@ -33,7 +33,12 @@ from .. import (
 )
 from .. import __version__
 from ..config import ENV_KEYS, Settings
-from ..errors import ConfigurationError, ResearcherError, SourceUnavailableError
+from ..errors import (
+    ConfigurationError,
+    ExportError,
+    ResearcherError,
+    SourceUnavailableError,
+)
 from ..handoff import build_handoff
 from ..models import TRIAGE_LABELS, Paper
 from ..prisma import render_prisma_markdown
@@ -131,6 +136,22 @@ def _set_unset(value: str) -> str:
 def _line(value: Any) -> str:
     """Collapse a possibly multi-line message onto one line (CLI contract)."""
     return " ".join(str(value).split())
+
+
+def _write_output(path: str | Path, text: str) -> None:
+    """Write a CLI ``--out`` document atomically via the shared exporter."""
+    export.write_text(text, Path(path).expanduser())
+
+
+def _append_output(path: str | Path, text: str) -> None:
+    """Append to a CLI ``--out`` document, mapping I/O failure to ExportError."""
+    target = Path(path).expanduser()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write(text)
+    except OSError as exc:
+        raise ExportError(f"could not write {target}: {exc}", cause=exc) from exc
 
 
 def _env_var_from_error(exc: ConfigurationError) -> str:
@@ -788,8 +809,7 @@ def _emit(papers: list[Paper], args: argparse.Namespace) -> None:
     else:
         text = _CITE_RENDERERS[args.format](papers, accessed=getattr(args, "accessed", ""))
     if getattr(args, "out", None):
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        _write_output(args.out, text)
         print(f"wrote {args.out} ({len(papers)} records)", file=sys.stderr)
     else:
         print(text)
@@ -960,7 +980,7 @@ def cmd_matrix(args: argparse.Namespace, settings: Settings) -> int:
                             )
                 text = _table(["DIMENSION", "VALUE", "COUNT", "PCT"], rows)
             if getattr(args, "out", None):
-                Path(args.out).expanduser().write_text(text + "\n", encoding="utf-8")
+                _write_output(args.out, text + "\n")
                 print(f"wrote {args.out}", file=sys.stderr)
             else:
                 print(text)
@@ -977,7 +997,7 @@ def cmd_matrix(args: argparse.Namespace, settings: Settings) -> int:
                 ["LABEL", "COUNT"], [[k, str(v)] for k, v in counts.items()]
             )
         if getattr(args, "out", None):
-            Path(args.out).expanduser().write_text(text + "\n", encoding="utf-8")
+            _write_output(args.out, text + "\n")
             print(f"wrote {args.out}", file=sys.stderr)
         else:
             print(text)
@@ -1041,8 +1061,7 @@ def cmd_matrix(args: argparse.Namespace, settings: Settings) -> int:
         )
 
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        _write_output(args.out, text)
         print(f"wrote {args.out} ({len(papers)} rows)", file=sys.stderr)
     else:
         print(text, end="" if text.endswith("\n") else "\n")
@@ -1138,7 +1157,7 @@ def cmd_cite(args: argparse.Namespace, settings: Settings) -> int:
             ],
         )
     if args.out:
-        Path(args.out).expanduser().write_text(text + "\n", encoding="utf-8")
+        _write_output(args.out, text + "\n")
         print(f"wrote {args.out} ({len(entries)} citations)", file=sys.stderr)
     else:
         print(text)
@@ -1246,8 +1265,7 @@ def cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
             )
         text = _table(["KEY", "STATUS", "TITLE", "DETAIL"], rows)
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        _write_output(args.out, text)
         print(f"wrote {args.out} ({len(report.results)} references)", file=sys.stderr)
     else:
         print(text)
@@ -1339,8 +1357,7 @@ def cmd_vocabulary(args: argparse.Namespace, settings: Settings) -> int:
             ],
         )
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        _write_output(args.out, text)
         print(
             f"wrote {args.out} ({len(report.terms)} terms from "
             f"{report.papers} paper(s))",
@@ -1589,7 +1606,7 @@ def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
         bool(workspace_path) or not getattr(args, "apply", False)
     )
     if report_to_out and out is not None:
-        Path(out).expanduser().write_text(text, encoding="utf-8")
+        _write_output(out, text)
         print(f"wrote {out}", file=sys.stderr)
     else:
         print(text, end="")
@@ -1637,10 +1654,7 @@ def cmd_snowball(args: argparse.Namespace, settings: Settings) -> int:
     )
     out = getattr(args, "out", None)
     if out:
-        Path(out).expanduser().write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        _write_output(out, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
         print(f"wrote {out}", file=sys.stderr)
     else:
         print(text, end="")
@@ -1663,7 +1677,7 @@ def cmd_prisma(args: argparse.Namespace, settings: Settings) -> int:
     )
     out = getattr(args, "out", None)
     if out:
-        Path(out).expanduser().write_text(text, encoding="utf-8")
+        _write_output(out, text)
         print(f"wrote {out}", file=sys.stderr)
     else:
         print(text, end="")
@@ -1769,8 +1783,7 @@ def cmd_workspace(args: argparse.Namespace, settings: Settings) -> int:
         else:
             text = render_saturation_markdown(report)
         if args.out:
-            with open(args.out, "w", encoding="utf-8") as handle:
-                handle.write(text)
+            _write_output(args.out, text)
             print(f"wrote {args.out}", file=sys.stderr)
         else:
             print(text, end="" if text.endswith("\n") else "\n")
@@ -1875,8 +1888,7 @@ def cmd_web_search(args: argparse.Namespace, settings: Settings) -> int:
         text = renderer(records, accessed=args.accessed or "")
 
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        _write_output(args.out, text)
         print(f"wrote {args.out} ({len(records)} records)", file=sys.stderr)
     else:
         print(text, end="" if text.endswith("\n") else "\n")
@@ -1916,8 +1928,7 @@ def cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
             else:
                 text = extract.extract_text(path, pages=args.pages)
                 if args.out:
-                    with open(args.out, "a", encoding="utf-8") as handle:
-                        handle.write(text)
+                    _append_output(args.out, text)
                 else:
                     print(text)
                 print(f"{path}: {len(text)} chars", file=sys.stderr)
@@ -1928,8 +1939,7 @@ def cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
     if args.quotes:
         payload = json.dumps(captured, indent=2, ensure_ascii=False)
         if args.out:
-            with open(args.out, "w", encoding="utf-8") as handle:
-                handle.write(payload + "\n")
+            _write_output(args.out, payload + "\n")
             print(f"wrote {args.out}", file=sys.stderr)
         else:
             print(payload)
@@ -2005,8 +2015,7 @@ def _extract_templates(
                     f"{target} already exists; pass --force to overwrite"
                 )
             text = render_extraction_template(path, paper=paper, quotes=quotes)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
+            _write_output(target, text)
             quote_note = f", {len(quotes)} quote(s)" if quotes else ""
             print(f"{path}: wrote {target}{quote_note}", file=sys.stderr)
         except ResearcherError as exc:

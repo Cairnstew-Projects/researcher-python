@@ -18,6 +18,8 @@ from .errors import ConfigurationError
 
 __all__ = ["Settings", "load_settings"]
 
+_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:
@@ -113,6 +115,18 @@ class Settings:
                 f"setting 'timeout' must be greater than 0, got {self.timeout} "
                 f"(set RESEARCHER_TIMEOUT to a positive value)"
             )
+
+        if not isinstance(self.log_level, str):
+            raise ConfigurationError(
+                f"setting 'log_level' must be a string, got {self.log_level!r}"
+            )
+        level = self.log_level.strip().upper()
+        if level not in _LOG_LEVELS:
+            raise ConfigurationError(
+                f"setting 'log_level' must be one of {', '.join(_LOG_LEVELS)}, "
+                f"got {self.log_level!r} (set RESEARCHER_LOG_LEVEL)"
+            )
+        object.__setattr__(self, "log_level", level)
 
     def secret_values(self) -> tuple[str, ...]:
         """Configured credential/contact values, for redacting error messages."""

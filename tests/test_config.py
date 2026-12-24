@@ -148,6 +148,18 @@ def test_zero_retries_is_allowed() -> None:
 # -- unrelated settings still work ----------------------------------------
 
 
+def test_invalid_log_level_is_rejected() -> None:
+    with pytest.raises(ConfigurationError) as excinfo:
+        load_settings({"RESEARCHER_LOG_LEVEL": "loud"})
+    assert "RESEARCHER_LOG_LEVEL" in str(excinfo.value)
+    with pytest.raises(ConfigurationError):
+        Settings(log_level="loud")
+
+
+def test_direct_log_level_is_normalised() -> None:
+    assert Settings(log_level="debug").log_level == "DEBUG"
+
+
 def test_other_settings_are_unaffected() -> None:
     settings = load_settings(
         {

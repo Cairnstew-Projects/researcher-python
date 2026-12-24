@@ -235,3 +235,10 @@ def test_epoch_zero_and_bogus_dates_stay_sparse() -> None:
     assert "issued" not in web_csl_item(record)
     assert "year" not in web_bibtex_entry(record)
     assert "PY" not in web_ris_entry(record)
+
+@pytest.mark.parametrize("epoch", [10**12, 10**400])
+def test_out_of_range_epoch_timestamps_stay_sparse(epoch: int) -> None:
+    record = WebResult(id="1", title="t", created=epoch)
+    assert "issued" not in web_csl_item(record)
+    assert "year" not in web_bibtex_entry(record)
+    assert "PY" not in web_ris_entry(record)

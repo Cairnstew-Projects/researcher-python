@@ -347,20 +347,28 @@ class WebSource(abc.ABC):
             )
             raise SourceError(self.name, message, cause=exc) from exc
 
+        if response.status_code != 200:
+            # Error bodies are not guaranteed to be JSON (a proxy's HTML 429
+            # or 503 is common).  Classify on the status even when parsing
+            # fails so a throttled source is still retried and reported as
+            # RateLimitError rather than a misleading "non-JSON" failure.
+            try:
+                error_payload = response.json()
+            except ValueError:
+                error_payload = None
+            raise classify_web_error(
+                self.name,
+                error_payload if isinstance(error_payload, Mapping) else None,
+                response.status_code,
+                *self.settings.secret_values(),
+            )
+
         try:
             payload = response.json()
         except ValueError as exc:
             raise SourceError(
                 self.name, f"{self.name} returned non-JSON", cause=exc
             ) from exc
-
-        if response.status_code != 200:
-            raise classify_web_error(
-                self.name,
-                payload if isinstance(payload, Mapping) else None,
-                response.status_code,
-                *self.settings.secret_values(),
-            )
 
         if not isinstance(payload, Mapping):
             raise SourceError(self.name, f"{self.name} returned an unexpected payload")

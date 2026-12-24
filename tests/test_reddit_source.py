@@ -369,3 +369,46 @@ def test_parse_payload_rejects_payloads_without_data(monkeypatch: pytest.MonkeyP
         source.parse_payload({"kind": "Listing", "data": None})
     with pytest.raises(SourceError):
         source.parse_payload([])  # type: ignore[arg-type]
+
+def test_subreddit_without_prefix_keeps_its_first_letter() -> None:
+    source = RedditSource(Settings(), subreddit="rust")
+    assert source.subreddit == "rust"
+    assert source.query_params("q", "relevance", 1, 10)["sr"] == "rust"
+
+
+def test_subreddit_prefix_is_stripped_case_insensitively() -> None:
+    assert RedditSource(Settings(), subreddit="R/python").subreddit == "python"
+    assert RedditSource(Settings(), subreddit="/r/python/").subreddit == "python"
+
+
+def test_unknown_time_range_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError) as excinfo:
+        RedditSource(Settings(), time_range="century")
+    assert "century" in str(excinfo.value)
+
+
+def test_token_endpoint_non_json_429_is_a_rate_limit_error() -> None:
+    source = RedditSource(Settings(reddit_client_id="cid", reddit_client_secret="csec"))
+
+    def fake_post(url: str, **_: object):
+        response = SimpleNamespace(status_code=429)
+        response.json = lambda: (_ for _ in ()).throw(ValueError("HTML"))
+        return response
+
+    source._session.post = fake_post  # type: ignore[method-assign]
+    with pytest.raises(RateLimitError):
+        source._ensure_token()
+
+
+def test_token_endpoint_non_json_503_reports_its_status() -> None:
+    source = RedditSource(Settings(reddit_client_id="cid", reddit_client_secret="csec"))
+
+    def fake_post(url: str, **_: object):
+        response = SimpleNamespace(status_code=503)
+        response.json = lambda: (_ for _ in ()).throw(ValueError("HTML"))
+        return response
+
+    source._session.post = fake_post  # type: ignore[method-assign]
+    with pytest.raises(SourceError) as excinfo:
+        source._ensure_token()
+    assert "HTTP 503" in str(excinfo.value)
