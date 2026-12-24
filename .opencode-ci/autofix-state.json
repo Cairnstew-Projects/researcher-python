@@ -131,6 +131,11 @@
           "issue": 32,
           "at": "2026-12-23T03:21:17.432864244Z",
           "outcome": "pending"
+        },
+        {
+          "issue": 32,
+          "at": "2026-12-24T03:12:23.241878408Z",
+          "outcome": "pending"
         }
       ]
     },
@@ -308,6 +313,12 @@
       "type": "attempt",
       "fingerprint": "flow-harden",
       "at": "2026-12-24T03:08:57.228312438Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-32",
+      "issue": 32,
+      "at": "2026-12-24T03:12:23.241878408Z"
     }
   ]
 }
