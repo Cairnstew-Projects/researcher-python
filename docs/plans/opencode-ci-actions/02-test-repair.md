@@ -1,7 +1,7 @@
 # 02 — `test-repair` (repo-specific CI repair prompt)
 
 **Wiring:** override `fix-ci-template` in `.github/workflows/opencode-ci.yml`.
-**Agent:** `build`. **Status:** implemented (prompt + `fix-ci-template` override); manual dispatch and maintainer commit pending.
+**Agent:** `build`. **Status:** implemented (prompt + `fix-ci-template` override); manual dispatch run pending.
 **Depends on:** none. **Size:** S.
 
 ## Fit
