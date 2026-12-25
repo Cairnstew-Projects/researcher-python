@@ -322,7 +322,7 @@ workspace with no log has no honest identification count.
 | `sources` | registered sources, capabilities and whether each builds |
 | `info` | version, Python version, settings (secrets as set/unset) |
 | `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
-| `get` | one record by DOI, arXiv id, PMID or ISBN; `--format harvard/bibtex/ris/csl` renders one reference entry |
+| `get` | one record by DOI, arXiv id or PMID; `--format harvard/bibtex/ris/csl` renders one reference entry |
 | `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`) |
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |
@@ -385,9 +385,9 @@ if result.papers:
 
 `search` never raises because one source failed — inspect
 `result.errors` (source name → error) and `result.by_source` (raw counts).
-`rp.get(identifier)` is the one-record form (DOI, arXiv id, PMID or ISBN) and
-does raise if no source has it. Round-trip with `rp.to_json` / `rp.from_json`,
-or `to_jsonl` / `from_jsonl` for a stream of `Paper.to_dict()` objects.
+`rp.get(identifier)` is the one-record form and does raise if no source has
+it. Round-trip with `rp.to_json` / `rp.from_json`, or `to_jsonl` / `from_jsonl`
+for a stream of `Paper.to_dict()` objects.
 
 To query a source directly, build it from the registry:
 `rp.create_source("arxiv", rp.load_settings())`.
@@ -1079,7 +1079,7 @@ The Nix package enables all runtime extras (`mcp` and `pdf`) by default, so
 | `close_workspace` | stop persisting (clear the session default) | `Workspace` |
 | `workspace_next_round` | snapshot and advance the round | `Workspace.start_round` |
 | `search_papers` | merged, deduped search; persists when a workspace is open | `pipeline.search` |
-| `get_paper` | one record by DOI / arXiv id / PMID / ISBN | `pipeline.get` |
+| `get_paper` | one record by DOI / arXiv id / PMID | `pipeline.get` |
 | `references` | works the given paper cites | `citation.references` |
 | `citations` | works that cite the given paper | `citation.citations` |
 | `download_pdf` | fetch the open-access PDF | `download.download_pdf` |
