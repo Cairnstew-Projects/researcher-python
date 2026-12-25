@@ -4,10 +4,10 @@
 
 ## Resume here
 
-**Current step:** documentation synced with the landed research-methods features and follow-up feature candidates: README configuration/MCP/flags refreshed, `docs/research-methods.md` mapping updated, all ten `docs/plans/` marked landed, and this work logged. 1450 offline tests green.
+**Current step:** documentation synced with current code: README refreshed for `--log-level`/`RESEARCHER_LOG_LEVEL`, Reddit time-range validation, handoff outlines, citations CLI wording and opt-in action-plan statuses, with unsupported ISBN lookup claims removed; `docs/research-methods.md` needed no mapping change; 1497 offline tests + docs guard green.
 **Next action:** run `just ci` / the sandbox build when a Nix dev shell is available, then commit the docs diff.
 **Blocked on:** nothing.
-**Just done:** docs sync (README, research-methods mapping, plan statuses, PROGRESS). **Previous:** the ten docs/plans features (concept queries, venue/author scoping, vocabulary, saturation, verify, templates, themes, composition, age-adjusted citations, cite/outlines) plus the `report(kind="verify")` and Markdown citation-format candidates. **Previous:** the MCP pin (D41). **Previous:** the handoff bundle (D39). **Previous:** the recall benchmark (D38).
+**Just done:** docs sync (README, action-plan statuses, PROGRESS). **Previous:** docs sync (README, research-methods mapping, plan statuses, PROGRESS). **Previous:** the ten docs/plans features (concept queries, venue/author scoping, vocabulary, saturation, verify, templates, themes, composition, age-adjusted citations, cite/outlines) plus the `report(kind="verify")` and Markdown citation-format candidates. **Previous:** the MCP pin (D41). **Previous:** the handoff bundle (D39). **Previous:** the recall benchmark (D38).
 
 ### Remaining manual steps
 
@@ -156,6 +156,8 @@ Unified Python wrapper + CLI to search/fetch scholarly papers across 5 sources (
 - The Nix sandbox has **no `git`**, so any test shelling out to git must `pytest.skip` when `shutil.which("git")` is `None` — `nix build` is a real gate here, not a formality. Also beware `nix build`'s exit code can still look green on a cached drv: read the `checkPhase` output, don't trust "it printed a drv path".
 
 ## Session log (newest first, max ~10 lines; prune old entries)
+
+- 2026-12-25 — **docs sync**: README corrected citations CLI status, logged `--log-level`/`RESEARCHER_LOG_LEVEL` default and validation, removed unsupported ISBN lookup claims, and added Reddit time-range validation and optional handoff outline files; opt-in opencode-ci action plans/index reflect the completed maintainer commit (manual dispatch still pending). Docs-only; 1497 offline tests + docs guard green; Nix/sandbox check not run here.
 
 - 2026-12-18 — **docs sync**: README configuration table gains the four missing workspace/env keys and refreshed subcommand/MCP-report rows; `docs/research-methods.md` §11 mapping reflects concept queries, venue/author scoping, vocabulary, saturation, verify, extraction template, themed synthesis/composition, age-adjusted search, `cite` and handoff outlines; all ten `docs/plans/` marked landed with an index status column. Docs-only; 1450 offline tests + docs guard green; Nix/sandbox check not run here.
 

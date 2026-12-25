@@ -1,7 +1,7 @@
 # 05 — `docs-sync` (repo-specific docs prompt)
 
 **Wiring:** override `docs-template` in `.github/workflows/opencode-ci.yml`.
-**Agent:** `build`. **Status:** implemented (prompt + `docs-template` override); manual dispatch and maintainer commit pending.
+**Agent:** `build`. **Status:** implemented (prompt + `docs-template` override); manual dispatch run pending.
 **Depends on:** none. **Size:** S.
 
 ## Fit

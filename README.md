@@ -90,7 +90,7 @@ to get it.
 | `RESEARCHER_HOME` | optional | root for named workspaces; relative workspace paths resolve here |
 | `RESEARCHER_WORKSPACE` | optional | default workspace when a call omits one |
 | `RESEARCHER_ENV_FILE` | optional | explicit `.env` path (e.g. for a server started outside the checkout) |
-| `RESEARCHER_LOG_LEVEL` | optional | `DEBUG`/`INFO`/`WARNING`/`ERROR` |
+| `RESEARCHER_LOG_LEVEL` | optional | `DEBUG`/`INFO`/`WARNING`/`ERROR` (default `INFO`; invalid values are a `ConfigurationError`) |
 | `RESEARCHER_MAX_RESULTS` | optional | per-source cap for one search (default 50) |
 | `RESEARCHER_RETRIES` | optional | extra attempts after a 429 (default 1) |
 | `RESEARCHER_TIMEOUT` | optional | per-request HTTP timeout in seconds (default 30) |
@@ -322,7 +322,7 @@ workspace with no log has no honest identification count.
 | `sources` | registered sources, capabilities and whether each builds |
 | `info` | version, Python version, settings (secrets as set/unset) |
 | `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
-| `get` | one record by DOI, arXiv id, PMID or ISBN; `--format harvard/bibtex/ris/csl` renders one reference entry |
+| `get` | one record by DOI, arXiv id or PMID; `--format harvard/bibtex/ris/csl` renders one reference entry |
 | `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`) |
 | `references` | works a paper cites |
 | `citations` | works that cite a paper |
@@ -358,7 +358,8 @@ rewrites in place and takes `--out` but no `--format`.)
 
 `search` accepts `--format {table,markdown,json,jsonl,harvard,bibtex,ris,csl}` and
 `--out FILE` (combining `--out` with `table` is a usage error). `--log-level
-{DEBUG,INFO,WARNING,ERROR}` and `--version` are global.
+{DEBUG,INFO,WARNING,ERROR}` (default `RESEARCHER_LOG_LEVEL`, else `INFO`) and
+`--version` are global.
 
 **Exit codes:** `0` success, `1` runtime failure (for example every source
 failed, or no PDF could be fetched), `2` usage or configuration error.
@@ -716,15 +717,17 @@ handoff/
   matrix.md             # literature matrix with a cite_key column
   synthesis.md          # dimension x triage-label counts
   prisma.md             # screening flow (workspace sources only)
+  outline.md            # optional: --outline literature-review|proposal; both writes outline-<kind>.md
   README.md             # counts + regeneration command
 ```
 
 By default only `core` and `general` records are included; `excluded` and
 `unreviewed` never reach the bibliography. `--labels` changes the set. An
 unscreened workspace is refused unless `--allow-unscreened` is passed, because
-a manuscript built from a search dump is not a screened paper. The bibliography
-and `citation-map.json` come from the same key-assignment pass, so a collision
-suffix cannot differ between them.
+a manuscript built from a search dump is not a screened paper. `--outline`
+adds a literature-review or proposal outline (`both` writes one of each). The
+bibliography and `citation-map.json` come from the same key-assignment pass, so
+a collision suffix cannot differ between them.
 
 This bundle is the input to `paper-handler research import`; the two projects
 share the file contract, not a runtime dependency.
@@ -744,7 +747,7 @@ Determinism here means the **local** transformation: given the same per-source
 responses, the result is a pure function of that input — source order, caller
 order and arrival order cannot change it. It is deliberately *not* a claim that
 a live query is byte-reproducible over time, since the citation graph itself
-changes. CLI subcommands for citations are not wired up yet.
+changes. The `references` and `citations` CLI subcommands use the same path.
 
 ### Harvard referencing
 
@@ -996,8 +999,9 @@ adapter authenticates with OAuth 2.0 *client credentials* from
 registered app) and calls `oauth.reddit.com`. It pages the Listing protocol
 (`after` cursor + `count` instead of page numbers), reads rate hints from the
 `X-Ratelimit-*` response headers into the same throttle the SE `backoff`
-feeds, honours `sort` ∈ `relevance|hot|top|new|comments` and `t=` time
-windows, and scopes with `subreddit=`:
+feeds, honours `sort` ∈ `relevance|hot|top|new|comments` and `t=`/`--time` ∈
+`hour|day|week|month|year|all` (an unknown value is a `ConfigurationError`),
+and scopes with `subreddit=`:
 
 ```console
 $ just web-search '"merge dicts"' --source reddit --subreddit python --time month --max 3

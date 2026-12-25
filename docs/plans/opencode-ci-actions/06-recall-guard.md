@@ -2,7 +2,7 @@
 
 **Wiring:** new `workflow_dispatch`-only local action (shared dispatch
 workflow; see plan 03). **Agent:** `plan` (read-only).
-**Status:** implemented (prompt + shared local dispatch workflow); manual dispatch and maintainer commit pending. **Depends on:** 03's shared workflow
+**Status:** implemented (prompt + shared local dispatch workflow); manual dispatch run pending. **Depends on:** 03's shared workflow
 design. **Size:** M.
 
 ## Fit

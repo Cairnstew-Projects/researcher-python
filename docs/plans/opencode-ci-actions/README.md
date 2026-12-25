@@ -49,7 +49,7 @@ and the shared `.github/workflows/opencode-local.yml` dispatch workflow for
 `adapter-audit`, `mcp-audit` and `recall-guard`. Prompts pass
 `opencode-ci prompt lint --strict prompts/`, render without unresolved
 placeholders, workflows pass `actionlint`, and the offline suite passes.
-Manual dispatch runs and the maintainer commit of protected paths remain.
+Manual dispatch runs remain.
 
 ## Suggested landing order
 

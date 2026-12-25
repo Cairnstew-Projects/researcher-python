@@ -1,7 +1,7 @@
 # 01 — `research-review` (repo-aware review prompt)
 
 **Wiring:** override `review-template` in `.github/workflows/opencode-ci.yml`.
-**Agent:** `plan` (read-only). **Status:** implemented (prompt + `review-template` override); manual dispatch and maintainer commit pending.
+**Agent:** `plan` (read-only). **Status:** implemented (prompt + `review-template` override); manual dispatch run pending.
 **Depends on:** none. **Size:** S.
 
 ## Fit
