@@ -139,6 +139,7 @@ REQUIRED_EXPORTS = [
     "compare_reference",
     "load_references",
     "parse_bibtex",
+    "parse_ris",
     "reference_from_identifier",
     "reference_from_paper",
     "resolve_reference",

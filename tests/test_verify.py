@@ -14,7 +14,12 @@ from researcher_python.cli import main
 from researcher_python.config import Settings
 from researcher_python.errors import ConfigurationError, NotFoundError, SourceError
 from researcher_python.export import to_json
-from researcher_python.format import bibtex_entry, render_bibtex, render_csl_json
+from researcher_python.format import (
+    bibtex_entry,
+    render_bibtex,
+    render_csl_json,
+    render_ris,
+)
 from researcher_python.models import Author, Paper
 from researcher_python.pipeline import PipelineResult
 from researcher_python.verify import (
@@ -22,6 +27,7 @@ from researcher_python.verify import (
     compare_reference,
     load_references,
     parse_bibtex,
+    parse_ris,
 )
 
 
@@ -82,6 +88,59 @@ def test_parse_bibtex_handles_quotes_bare_values_and_comments() -> None:
 def test_parse_bibtex_rejects_unbalanced_braces() -> None:
     with pytest.raises(ConfigurationError):
         parse_bibtex("@article{key, title={unclosed}")
+
+
+def test_parse_ris_reads_generated_and_continued_entries() -> None:
+    paper = _paper(
+        title="Agentic AI security",
+        arxiv_id="2401.00001",
+        authors=[Author(name="Lovelace, Ada"), Author(name="Alan Turing")],
+    )
+    refs = parse_ris(render_ris([paper]))
+    assert len(refs) == 1
+    ref = refs[0]
+    assert ref.doi == "10.1000/xyz"
+    assert ref.arxiv_id == "2401.00001"
+    assert ref.title == "Agentic AI security"
+    assert ref.year == 2024
+    assert ref.authors == ("Lovelace, Ada", "Turing, Alan")
+    assert ref.venue == "Journal of AI"
+
+    text = """TY  - JOUR
+ID  - smith2020
+TI  - A very long
+      title continued
+AU  - Smith, John
+AU  - Doe, Jane
+PY  - 2020/05/01/
+JO  - Nature
+DO  - 10.1000/AbC
+AN  - arXiv:2401.00001v2
+SN  - 978-0-306-40615-7
+ER  - 
+"""
+    refs = parse_ris(text)
+    assert len(refs) == 1
+    ref = refs[0]
+    assert ref.key == "smith2020"
+    assert ref.title == "A very long title continued"
+    assert ref.authors == ("Smith, John", "Doe, Jane")
+    assert ref.year == 2020
+    assert ref.doi == "10.1000/abc"
+    assert ref.arxiv_id == "2401.00001"
+    assert ref.isbn == "9780306406157"
+    assert ref.venue == "Nature"
+
+
+def test_load_references_reads_ris_export(tmp_path: Path) -> None:
+    paper = _paper()
+    ris = tmp_path / "refs.ris"
+    ris.write_text(render_ris([paper]), encoding="utf-8")
+    refs = load_references(ris)
+    assert len(refs) == 1
+    assert refs[0].doi == "10.1000/xyz"
+    assert refs[0].title == paper.title
+    assert compare_reference(refs[0], paper) == []
 
 
 def test_load_references_supports_bib_json_jsonl_and_reports_unsupported(
@@ -150,6 +209,18 @@ def test_cli_verify_accepts_csl_json_export(
     csl = tmp_path / "refs.csl.json"
     csl.write_text(render_csl_json([paper]), encoding="utf-8")
     assert main(["verify", "--from-file", str(csl), "--format", "json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["summary"]["verified"] == 1
+
+
+def test_cli_verify_accepts_ris_export(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    paper = _paper()
+    _setup_mock(monkeypatch, get=paper)
+    ris = tmp_path / "refs.ris"
+    ris.write_text(render_ris([paper]), encoding="utf-8")
+    assert main(["verify", "--from-file", str(ris), "--format", "json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["summary"]["verified"] == 1
 

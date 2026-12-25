@@ -55,6 +55,7 @@ __all__ = [
     "compare_reference",
     "load_references",
     "parse_bibtex",
+    "parse_ris",
     "reference_from_identifier",
     "reference_from_paper",
     "resolve_reference",
@@ -368,6 +369,95 @@ def parse_bibtex(text: str) -> list[Reference]:
 
 
 # ---------------------------------------------------------------------- #
+# RIS parsing
+# ---------------------------------------------------------------------- #
+
+
+def parse_ris(text: str) -> list[Reference]:
+    """Parse RIS records (``TY`` .. ``ER``) into references."""
+    records: list[list[tuple[str, str]]] = []
+    current: list[tuple[str, str]] = []
+
+    def flush() -> None:
+        nonlocal current
+        if any(tag != "TY" for tag, _ in current):
+            records.append(current)
+        current = []
+
+    for raw_line in (text or "").splitlines():
+        line = raw_line.rstrip()
+        if not line.strip():
+            continue
+        if line[0].isspace():
+            if current:
+                tag, value = current[-1]
+                current[-1] = (tag, f"{value} {line.strip()}".strip())
+            continue
+        match = re.match(r"^([A-Za-z0-9]{2})\s*-\s?(.*)$", line)
+        if not match:
+            continue
+        tag = match.group(1).upper()
+        value = " ".join(match.group(2).split())
+        if tag == "TY":
+            flush()
+            current = [("TY", value)]
+        elif tag == "ER":
+            flush()
+        elif current:
+            current.append((tag, value))
+    flush()
+
+    references: list[Reference] = []
+    for record in records:
+        fields: dict[str, list[str]] = {}
+        for tag, value in record:
+            if value:
+                fields.setdefault(tag, []).append(value)
+
+        def first(*tags: str) -> str:
+            for tag in tags:
+                values = fields.get(tag)
+                if values:
+                    return values[0]
+            return ""
+
+        year: int | None = None
+        match = re.search(r"(?:19|20)\d{2}", first("PY", "Y1", "DA"))
+        if match:
+            year = int(match.group(0))
+        arxiv_candidate = first("AN")
+        isbn = next(
+            (
+                value
+                for value in (
+                    normalize_isbn(candidate)
+                    for candidate in fields.get("SN", [])
+                )
+                if value
+            ),
+            "",
+        )
+        references.append(
+            Reference(
+                key=first("ID"),
+                doi=normalize_doi(first("DO")),
+                arxiv_id=(
+                    normalize_arxiv_id(arxiv_candidate)
+                    if is_arxiv_id(arxiv_candidate)
+                    else ""
+                ),
+                isbn=isbn,
+                title=first("TI", "T1"),
+                year=year,
+                authors=tuple(fields.get("AU") or fields.get("A1") or []),
+                venue=first("JO", "JF", "T2", "JA", "J2"),
+                raw="\n".join(f"{tag}  - {value}" for tag, value in record),
+            )
+        )
+    return references
+
+
+# ---------------------------------------------------------------------- #
 # CSL-JSON / JSON-array parsing
 # ---------------------------------------------------------------------- #
 
@@ -501,6 +591,9 @@ def load_references(path: str | Path) -> list[Reference]:
         if suffix == ".bib":
             text = target.read_text(encoding="utf-8")
             return parse_bibtex(text)
+        if suffix == ".ris":
+            text = target.read_text(encoding="utf-8")
+            return parse_ris(text)
         if suffix == ".jsonl":
             return [reference_from_paper(p) for p in from_jsonl(target)]
         if suffix == ".json":
@@ -518,7 +611,7 @@ def load_references(path: str | Path) -> list[Reference]:
     except ResearcherError as exc:
         raise ConfigurationError(f"cannot read references from {target}: {exc}") from exc
     raise ConfigurationError(
-        f"unsupported reference file {target}; supported: .bib, .json, .jsonl"
+        f"unsupported reference file {target}; supported: .bib, .ris, .json, .jsonl"
     )
 
 

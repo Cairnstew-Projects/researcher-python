@@ -1197,7 +1197,7 @@ def cmd_handoff(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
-    """Resolve and verify references from identifiers or a .bib/.json file."""
+    """Resolve and verify references from identifiers or a .bib/.ris/.json file."""
     references: list[verify.Reference] = []
     if args.from_file:
         references.extend(verify.load_references(args.from_file))
@@ -1207,7 +1207,7 @@ def cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
     )
     if not references:
         raise ConfigurationError(
-            "give identifiers or --from-file FILE (.bib, .json, .jsonl)"
+            "give identifiers or --from-file FILE (.bib, .ris, .json, .jsonl)"
         )
     report = verify.verify_references(
         references,

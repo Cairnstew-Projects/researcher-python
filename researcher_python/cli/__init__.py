@@ -670,7 +670,7 @@ def _add_matrix_parsers(sub) -> None:
 def _add_verify_parser(sub) -> None:
     parser = sub.add_parser(
         "verify",
-        help="resolve and verify references from identifiers or a .bib/.json file",
+        help="resolve and verify references from identifiers or a .bib/.ris/.json file",
     )
     parser.add_argument("identifiers", nargs="*", metavar="IDENTIFIER",
                         help="DOI, arXiv id, PMID, ISBN or title")
@@ -679,7 +679,7 @@ def _add_verify_parser(sub) -> None:
         dest="from_file",
         metavar="FILE",
         default=None,
-        help="verify a BibTeX (.bib) or saved result file (.json/.jsonl)",
+        help="verify a BibTeX (.bib), RIS (.ris) or saved result file (.json/.jsonl)",
     )
     parser.add_argument(
         "--source",
