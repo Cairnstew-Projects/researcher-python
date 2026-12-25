@@ -1827,7 +1827,7 @@ def _tool_verify(
         return _fail(
             ConfigurationError(
                 "verify needs identifiers [...] or from_file 'FILE' "
-                "(.bib/.json/.jsonl)"
+                "(.bib/.ris/.json/.jsonl)"
             )
         )
     try:

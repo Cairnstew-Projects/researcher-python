@@ -332,7 +332,7 @@ workspace with no log has no honest identification count.
 | `synthesis` | the Synthesis Matrix: `--style cross-tab` (dimension × screening, default) or `--style themes` (theme × source + synthesis column) |
 | `summary` | screening counts per triage label; `--by category,type,venue,year,access,label` adds composition buckets/percentages |
 | `vocabulary` | next-round keyword candidates mined from the selected/core set |
-| `verify` | resolve and verify references against the sources (`.bib`/`.json`/`.jsonl`, including CSL-JSON exports, or ids) |
+| `verify` | resolve and verify references against the sources (`.bib`/`.ris`/`.json`/`.jsonl`, including CSL-JSON exports, or ids) |
 | `screen` | screen records: set labels / notes, one or a batch (`label` is an alias) |
 | `label` | alias of `screen` (the stored field is still called `label`) |
 | `prescreen` | flag obvious exclusions by rule; report by default, `--apply` writes them |
@@ -1101,7 +1101,7 @@ The Nix package enables all runtime extras (`mcp` and `pdf`) by default, so
 | `kind="prisma"` | `workspace` only, `format` (`json`\|`markdown`) | identified → deduped → screened → included |
 | `kind="vocabulary"` | ids / query / `from_file` / `workspace`, `label` (default `core`, `[]` for all), `references`, `top`, `format` (`json`\|`markdown`) | ranked next-round keyword candidates from the selected set |
 | `kind="saturation"` | `workspace` only, `threshold` (default `0.05`), `format` (`json`\|`markdown`) | per-round deltas + new-record ratio and a heuristic saturation signal |
-| `kind="verify"` | `identifiers` / `from_file` (`.bib`/`.json`/`.jsonl`, including CSL-JSON exports), `sources`, `format` (`json`\|`markdown`) | resolve each reference and report verified / metadata-mismatch / not-found / unverifiable / source-error |
+| `kind="verify"` | `identifiers` / `from_file` (`.bib`/`.ris`/`.json`/`.jsonl`, including CSL-JSON exports), `sources`, `format` (`json`\|`markdown`) | resolve each reference and report verified / metadata-mismatch / not-found / unverifiable / source-error |
 
 `screen_summary` is accepted as an alias for `screening`. A kind-specific
 argument used with the wrong kind is a `ConfigurationError`, not a silent
