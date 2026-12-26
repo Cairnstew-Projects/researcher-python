@@ -16,7 +16,12 @@ import pytest
 
 import researcher_python.sources.openalex_source as openalex_mod
 from researcher_python.config import Settings
-from researcher_python.errors import NotFoundError, RateLimitError, SourceError
+from researcher_python.errors import (
+    ConfigurationError,
+    NotFoundError,
+    RateLimitError,
+    SourceError,
+)
 from researcher_python.models import Paper
 from researcher_python.sources.openalex_source import (
     OpenAlexSource,
@@ -271,6 +276,8 @@ def test_transport_error_redacts_api_key(
 def test_settings_timeout_is_the_default_request_timeout() -> None:
     assert OpenAlexSource(Settings(timeout=12.5))._timeout == 12.5
     assert OpenAlexSource(Settings(timeout=12.5), timeout=3.0)._timeout == 3.0
+    with pytest.raises(ConfigurationError, match="timeout"):
+        OpenAlexSource(Settings(), timeout=0)
 
 
 def test_error_body_is_redacted() -> None:

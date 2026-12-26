@@ -76,6 +76,12 @@ def test_from_dict_coerces_wrong_typed_values() -> None:
     assert paper.ids == {}
 
 
+def test_from_dict_rejects_non_finite_relevance() -> None:
+    for value in (float("nan"), float("inf"), float("-inf")):
+        assert Paper.from_dict({"relevance": value}).relevance is None
+    assert Paper.from_dict({"relevance": 0.5}).relevance == 0.5
+
+
 def test_to_dict_is_json_friendly_and_stable() -> None:
     first = make(title="T", year=2020, ids={"doi": "10.1/x"}).to_dict()
     second = make(title="T", year=2020, ids={"doi": "10.1/x"}).to_dict()

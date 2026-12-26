@@ -20,6 +20,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ._markdown import md_cell
 from .errors import ConfigurationError
 from .models import Paper
 from .relevance import STOPWORDS, query_terms
@@ -112,7 +113,7 @@ class VocabularyReport:
                 "| "
                 + " | ".join(
                     [
-                        term.term.replace("|", "\\|"),
+                        md_cell(term.term),
                         str(term.count),
                         str(term.papers),
                         str(term.title_count),

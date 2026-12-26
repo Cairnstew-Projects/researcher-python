@@ -40,6 +40,7 @@ from typing import Any, Literal
 
 from . import __version__
 from . import citation, extract, format as bib, handoff as handoff_mod, matrix, pipeline, relevance, themes as themes_mod, verify, vocabulary, web_sources
+from ._markdown import md_cell
 from .config import Settings, load_settings
 from .download import download_pdf
 from .errors import ConfigurationError, ResearcherError
@@ -1789,7 +1790,7 @@ def _render_verification_markdown(report: Any) -> str:
         )
         lines.append(
             "| "
-            + " | ".join(value.replace("|", "\\|") for value in values)
+            + " | ".join(md_cell(value) for value in values)
             + " |"
         )
     return "\n".join(lines) + "\n"

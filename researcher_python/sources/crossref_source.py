@@ -63,6 +63,7 @@ from .base import (
     apply_filters,
     parse_retry_after,
     require_dependency,
+    resolve_timeout,
     squash_text,
 )
 
@@ -421,9 +422,7 @@ class CrossrefSource(Source):
         self._httpx = require_dependency("httpx", self.name)
         habanero = require_dependency("habanero", self.name)
         self._exceptions = require_dependency("habanero.exceptions", self.name)
-        self._timeout = float(
-            self.settings.timeout if timeout is None else timeout
-        )
+        self._timeout = resolve_timeout(self.settings, timeout)
         options: dict[str, Any] = {
             "ua_string": "researcher-python/0.1",
             "timeout": self._timeout,

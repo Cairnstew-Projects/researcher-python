@@ -27,6 +27,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from ._markdown import md_cell
 from .models import TRIAGE_LABELS, Paper
 
 __all__ = ["prisma_report", "render_prisma_markdown"]
@@ -183,10 +184,6 @@ def prisma_report(
     }
 
 
-def _cell(value: Any) -> str:
-    return " ".join(str(value).split()).replace("|", "\\|")
-
-
 def render_prisma_markdown(report: Mapping[str, Any]) -> str:
     """Render a PRISMA-style flow as Markdown for a report appendix."""
     d = {key: report.get(key, 0) for key in (
@@ -214,13 +211,13 @@ def render_prisma_markdown(report: Mapping[str, Any]) -> str:
     by_source = report.get("by_source") or {}
     if by_source:
         lines += ["## Identification by source", "", "| Source | Records |", "| --- | --- |"]
-        lines += [f"| {_cell(name)} | {count} |" for name, count in by_source.items()]
+        lines += [f"| {md_cell(name)} | {count} |" for name, count in by_source.items()]
         lines.append("")
 
     by_reason = report.get("excluded_by_reason") or {}
     if by_reason:
         lines += ["## Exclusions by reason", "", "| Reason | Records |", "| --- | --- |"]
-        lines += [f"| {_cell(reason)} | {count} |" for reason, count in by_reason.items()]
+        lines += [f"| {md_cell(reason)} | {count} |" for reason, count in by_reason.items()]
         lines.append("")
 
     warnings = report.get("warnings") or []

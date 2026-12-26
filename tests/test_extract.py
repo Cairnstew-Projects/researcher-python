@@ -46,6 +46,13 @@ class TestPageSpec:
     def test_huge_range_bound_is_clamped_before_expansion(self) -> None:
         assert extract.parse_page_spec("1-99999999999999999999", 3) == [1, 2, 3]
         assert extract.parse_page_spec("99999999999999999999", 3) == []
+        huge = "9" * 5000
+        assert extract.parse_page_spec(f"1-{huge}", 3) == [1, 2, 3]
+        assert extract.parse_page_spec(huge, 3) == []
+
+    def test_non_ascii_digits_are_a_named_error(self) -> None:
+        with pytest.raises(ExportError, match="cannot read page selection"):
+            extract.parse_page_spec("²", 3)
 
 
 class TestQuoteSnippets:

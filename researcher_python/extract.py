@@ -54,9 +54,10 @@ def parse_page_spec(spec: str | None, total: int) -> list[int]:
         chunk = chunk.strip()
         if not chunk:
             continue
-        match = re.fullmatch(r"(\d+)\s*-\s*(\d+)", chunk)
+        match = re.fullmatch(r"([0-9]+)\s*-\s*([0-9]+)", chunk)
         if match:
-            low, high = int(match.group(1)), int(match.group(2))
+            low = _page_number(match.group(1), total)
+            high = _page_number(match.group(2), total)
             if low > high:
                 low, high = high, low
             # Clamp before building the range so a huge end bound cannot
@@ -65,8 +66,8 @@ def parse_page_spec(spec: str | None, total: int) -> list[int]:
             high = min(total, high)
             if low <= high:
                 wanted.update(range(low, high + 1))
-        elif chunk.isdigit():
-            page = int(chunk)
+        elif chunk.isascii() and chunk.isdigit():
+            page = _page_number(chunk, total)
             if 1 <= page <= total:
                 wanted.add(page)
         else:
@@ -74,6 +75,17 @@ def parse_page_spec(spec: str | None, total: int) -> list[int]:
                 f"cannot read page selection {spec!r}; expected e.g. '1-5,10'"
             )
     return sorted(p for p in wanted if 1 <= p <= total)
+
+
+def _page_number(digits: str, total: int) -> int:
+    """Parse a decimal page number, mapping anything past ``total`` to total+1."""
+    stripped = digits.lstrip("0") or "0"
+    bound = str(total)
+    if len(stripped) > len(bound) or (
+        len(stripped) == len(bound) and stripped > bound
+    ):
+        return total + 1
+    return int(stripped)
 
 
 def _reader(path: str | os.PathLike[str]) -> Any:

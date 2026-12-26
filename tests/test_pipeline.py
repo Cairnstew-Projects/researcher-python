@@ -563,6 +563,17 @@ def test_rate_limit_without_retry_after_falls_back_to_two_seconds(fakes: None) -
     assert SLEEPS == [2.0]
 
 
+def test_rate_limit_sleep_ignores_unusable_retry_after(fakes: None) -> None:
+    for bad in (-5.0, float("nan"), float("inf")):
+        SLEEPS.clear()
+        BEHAVIOUR["openalex"] = {
+            "search_error": RateLimitError("openalex", "slow down", retry_after=bad),
+            "search_raises": 99,
+        }
+        pipeline.search("query", sources=["openalex"])
+        assert SLEEPS == [2.0]
+
+
 def test_retry_after_is_capped_at_ten_seconds(fakes: None) -> None:
     BEHAVIOUR["openalex"] = {
         "search_error": RateLimitError("openalex", "slow down", retry_after=600.0),

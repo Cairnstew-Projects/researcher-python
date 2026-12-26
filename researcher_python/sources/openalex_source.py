@@ -48,6 +48,7 @@ from .base import (
     Source,
     apply_filters,
     parse_retry_after,
+    resolve_timeout,
     squash_text,
 )
 
@@ -345,9 +346,7 @@ class OpenAlexSource(Source):
         import requests  # noqa: PLC0415 - intentional lazy dependency
 
         self._requests = requests
-        self._timeout = float(
-            self.settings.timeout if timeout is None else timeout
-        )
+        self._timeout = resolve_timeout(self.settings, timeout)
         self._session = requests.Session()
         agent = "researcher-python/0.1"
         if self.settings.email:

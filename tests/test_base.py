@@ -7,7 +7,12 @@ import time
 
 import pytest
 
-from researcher_python.errors import SourceUnavailableError, UnsupportedOperation
+from researcher_python.config import Settings
+from researcher_python.errors import (
+    ConfigurationError,
+    SourceUnavailableError,
+    UnsupportedOperation,
+)
 from researcher_python.models import Paper
 from researcher_python.sources.base import (
     Capabilities,
@@ -15,6 +20,7 @@ from researcher_python.sources.base import (
     Source,
     parse_retry_after,
     require_dependency,
+    resolve_timeout,
     squash_text,
 )
 
@@ -189,6 +195,8 @@ def test_source_repr_names_the_class() -> None:
         (None, None),
         ({"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, None),  # HTTP-date form
         ({"Retry-After": "soon"}, None),  # garbage
+        ({"Retry-After": "nan"}, None),
+        ({"Retry-After": "inf"}, None),
         ({"Retry-After": ""}, None),
         ({"Retry-After": None}, None),
     ],
@@ -201,3 +209,20 @@ def test_parse_retry_after_is_importable_from_the_public_base_surface() -> None:
     assert "parse_retry_after" in __import__(
         "researcher_python.sources.base", fromlist=["__all__"]
     ).__all__
+
+
+# -- resolve_timeout ---------------------------------------------------------
+
+
+def test_resolve_timeout_uses_settings_then_explicit_override() -> None:
+    settings = Settings(timeout=12.5)
+    assert resolve_timeout(settings) == 12.5
+    assert resolve_timeout(settings, 3.0) == 3.0
+
+
+@pytest.mark.parametrize(
+    "value", [0, -1, float("nan"), float("inf"), True, "30"]
+)
+def test_resolve_timeout_rejects_invalid_values(value: object) -> None:
+    with pytest.raises(ConfigurationError, match="timeout"):
+        resolve_timeout(Settings(), value)  # type: ignore[arg-type]

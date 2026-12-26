@@ -39,7 +39,7 @@ from urllib.parse import quote
 import requests
 
 from ._redact import redact
-from .config import ENV_KEYS, Settings
+from .config import Settings, _env_name_for
 from .errors import (
     ConfigurationError,
     DownloadError,
@@ -136,14 +136,6 @@ def _filename(paper: Paper) -> str:
     return f"{_slug(paper.title)}-{_short_id(paper)}.pdf"
 
 
-def _env_name(field: str) -> str:
-    """Env var feeding ``field``, read from :data:`config.ENV_KEYS` (never hardcoded)."""
-    for env_name, name in ENV_KEYS.items():
-        if name == field:
-            return env_name
-    return field
-
-
 # ---------------------------------------------------------------------- #
 # Resolution
 # ---------------------------------------------------------------------- #
@@ -235,7 +227,7 @@ def _unpaywall_urls(paper: Paper, settings: Settings) -> list[str]:
         # Unpaywall is the only step left, so the missing credential is a stop.
         raise ConfigurationError(
             f"setting 'email' is required to query Unpaywall; "
-            f"export {_env_name('email')} first"
+            f"export {_env_name_for('email')} first"
         )
 
     doi = wire_doi(paper.doi)
