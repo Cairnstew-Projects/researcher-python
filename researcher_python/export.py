@@ -42,6 +42,7 @@ __all__ = [
     "Envelope",
     "from_json",
     "from_jsonl",
+    "load_result_envelope",
     "read_envelope",
     "to_json",
     "to_jsonl",
@@ -220,18 +221,19 @@ def from_jsonl(src: str | os.PathLike[str] | TextIO) -> list[Paper]:
     return papers
 
 
-def load_result_file(path: str | os.PathLike[str]) -> list[Paper]:
-    """Read a saved result file for CLI/MCP input.
+def load_result_envelope(path: str | os.PathLike[str]) -> Envelope:
+    """Read a saved result file for CLI/MCP input, keeping its ``meta``.
 
-    ``.jsonl`` is parsed line by line; anything else is a JSON envelope.  A
-    blank file is an empty set.  Unreadable or malformed input is reported as
+    ``.jsonl`` is parsed line by line and has no envelope, so its meta is
+    empty; anything else is a JSON envelope.  A blank file is an empty set.
+    Unreadable or malformed input is reported as
     :class:`~researcher_python.errors.ConfigurationError` because it is a
     caller-supplied path, not an export failure.
     """
     target = Path(path)
     try:
         if target.suffix.lower() == ".jsonl":
-            return from_jsonl(target)
+            return Envelope(papers=from_jsonl(target))
         with open(target, encoding="utf-8") as handle:
             text = handle.read()
     except OSError as exc:
@@ -239,11 +241,16 @@ def load_result_file(path: str | os.PathLike[str]) -> list[Paper]:
     except ExportError as exc:
         raise ConfigurationError(str(exc)) from exc
     if not text.strip():
-        return []
+        return Envelope()
     try:
-        return from_json(io.StringIO(text))
+        return read_envelope(io.StringIO(text))
     except ExportError as exc:
         raise ConfigurationError(str(exc)) from exc
+
+
+def load_result_file(path: str | os.PathLike[str]) -> list[Paper]:
+    """Read a saved result file for CLI/MCP input (papers only)."""
+    return load_result_envelope(path).papers
 
 
 def _check_version(payload: Mapping[str, Any]) -> None:

@@ -158,6 +158,14 @@ class TestLabelCommand:
         export.to_json([], empty)
         assert main(["label", str(empty), "--set", "core"]) == 2
 
+    def test_screening_preserves_the_search_meta(self, results_file, tmp_path) -> None:
+        target = tmp_path / "screened.json"
+        assert main(["screen", str(results_file), "--set", "core", "--out", str(target)]) == 0
+        assert export.read_envelope(target).meta == {
+            "query": "ai governance",
+            "year_from": 2019,
+        }
+
 
 class TestScreenBatchAndPrescreen:
     def test_batch_applies_many_updates_in_one_call(self, results_file, tmp_path) -> None:
@@ -242,6 +250,19 @@ class TestScreenBatchAndPrescreen:
         paper = export.from_json(str(raw))[0]
         assert paper.triage_label() == "excluded"
         assert paper.exclusion_reason.startswith("pre-screen:")
+
+    def test_prescreen_apply_preserves_the_search_meta(self, tmp_path) -> None:
+        raw = tmp_path / "raw.json"
+        export.to_json(
+            [_paper("10.1/a", 2020, "No abstract")],
+            raw,
+            meta={"query": "ai governance", "terms": ["governance"]},
+        )
+        assert main(["prescreen", str(raw), "--apply"]) == 0
+        assert export.read_envelope(raw).meta == {
+            "query": "ai governance",
+            "terms": ["governance"],
+        }
 
     def test_prescreen_year_window(self, tmp_path, capsys) -> None:
         raw = tmp_path / "raw.json"
