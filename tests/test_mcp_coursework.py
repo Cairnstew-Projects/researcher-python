@@ -105,6 +105,31 @@ class TestScreeningLoopTools:
         assert applied["applied"] == 1
         assert export.from_json(str(target))[0].triage_label() == "excluded"
 
+    def test_screening_preserves_the_search_meta(self, tmp_path) -> None:
+        target = tmp_path / "raw.json"
+        export.to_json(
+            [
+                _paper("10.1/a", 2020, "No abstract"),
+                _paper("10.1/b", 2020, "Has abstract", abstract="text"),
+            ],
+            target,
+            meta={"query": "ai governance", "terms": ["governance"]},
+        )
+        labelled = mcp_mod._tool_label(
+            from_file=str(target), set_label="general", ids=["10.1/b"]
+        )
+        assert labelled["ok"] is True
+        assert export.read_envelope(target).meta == {
+            "query": "ai governance",
+            "terms": ["governance"],
+        }
+        applied = mcp_mod._tool_prescreen(from_file=str(target), apply=True)
+        assert applied["applied"] == 1
+        assert export.read_envelope(target).meta == {
+            "query": "ai governance",
+            "terms": ["governance"],
+        }
+
     def test_snowball_returns_only_new_records_ranked_by_links(
         self, monkeypatch, tmp_path
     ) -> None:

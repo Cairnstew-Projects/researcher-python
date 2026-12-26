@@ -1504,12 +1504,13 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
             return 1
         return 0
 
-    papers = export.load_result_file(from_file)
+    envelope = export.load_result_envelope(from_file)
+    papers = envelope.papers
     if not papers:
         raise ConfigurationError(f"{from_file} holds no records")
     outcome = apply_updates(papers, raw_updates, strict=strict)
     target = str(args.out or from_file)
-    export.to_json(papers, target)
+    export.to_json(papers, target, meta=envelope.meta or None)
     summary = matrix.screen_summary(papers)
     _print_label_result(
         {
@@ -1570,7 +1571,8 @@ def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
             limit=getattr(args, "limit", 50),
         )
     else:
-        papers = export.load_result_file(from_file)
+        envelope = export.load_result_envelope(from_file)
+        papers = envelope.papers
         report = prescreen(papers, criteria)
         applied = 0
         if getattr(args, "apply", False):
@@ -1579,7 +1581,9 @@ def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
                     continue
                 hit.paper.label_as("excluded", "pre-screen: " + hit.reason)
                 applied += 1
-            export.to_json(papers, str(args.out or from_file))
+            export.to_json(
+                papers, str(args.out or from_file), meta=envelope.meta or None
+            )
         payload = report.as_dict(limit=getattr(args, "limit", 50))
         payload["applied"] = applied
         payload["summary"] = matrix.screen_summary(papers)

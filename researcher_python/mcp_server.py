@@ -43,7 +43,7 @@ from . import citation, extract, format as bib, handoff as handoff_mod, matrix, 
 from .config import Settings, load_settings
 from .download import download_pdf
 from .errors import ConfigurationError, ResearcherError
-from .export import load_result_file
+from .export import load_result_envelope, load_result_file
 from .models import SORT_MODES, TRIAGE_LABELS, Paper, sort_papers
 from .prisma import render_prisma_markdown
 from .query import (
@@ -1571,12 +1571,13 @@ def _tool_label(
 
     if from_file:
         try:
-            papers = load_result_file(from_file)
+            envelope = load_result_envelope(from_file)
+            papers = envelope.papers
             outcome = apply_updates(papers, raw_updates, strict=strict)
             target = out_file or from_file
             from .export import to_json
 
-            to_json(papers, target)
+            to_json(papers, target, meta=envelope.meta or None)
         except ResearcherError as exc:
             return _fail(exc)
         return _ok(
@@ -1658,7 +1659,8 @@ def _tool_prescreen(
 
     if from_file:
         try:
-            papers = load_result_file(from_file)
+            envelope = load_result_envelope(from_file)
+            papers = envelope.papers
             from .screening import prescreen as _prescreen
 
             report = _prescreen(papers, criteria)
@@ -1671,7 +1673,7 @@ def _tool_prescreen(
                     applied += 1
                 from .export import to_json
 
-                to_json(papers, out_file or from_file)
+                to_json(papers, out_file or from_file, meta=envelope.meta or None)
             payload = report.as_dict(limit=limit)
             payload["applied"] = applied
             payload["summary"] = matrix.screen_summary(papers)
