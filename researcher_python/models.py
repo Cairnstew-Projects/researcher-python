@@ -11,6 +11,7 @@ no ``None`` surprises — dates are ISO-ish strings, counts are ``int | None``.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -914,11 +915,16 @@ def _as_float(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
+        return number if math.isfinite(number) else None
     if isinstance(value, str):
         match = _FLOAT_RE.search(value)
         if match:
-            return float(match.group())
+            number = float(match.group())
+            return number if math.isfinite(number) else None
     return None
 
 

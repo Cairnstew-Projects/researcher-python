@@ -31,6 +31,7 @@ it is the way to cut a merged set back to the genuinely relevant records.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -237,26 +238,22 @@ def search(
         raise ConfigurationError(
             f"min_citations must be a non-negative int, got {min_citations!r}"
         )
-    if min_score is not None and not 0.0 <= float(min_score) <= 1.0:
-        raise ConfigurationError(
-            f"min_score must be between 0.0 and 1.0, got {min_score!r}"
-        )
-    if top_ratio is not None and not 0.0 < float(top_ratio) <= 1.0:
-        raise ConfigurationError(
-            f"top_ratio must be greater than 0.0 and at most 1.0, got {top_ratio!r}"
-        )
-    if min_citations_per_year is not None:
-        if isinstance(min_citations_per_year, bool):
+    if min_score is not None:
+        min_score = _float_option(min_score, "min_score")
+        if not 0.0 <= min_score <= 1.0:
             raise ConfigurationError(
-                "min_citations_per_year must be a positive number"
+                f"min_score must be between 0.0 and 1.0, got {min_score!r}"
             )
-        try:
-            min_citations_per_year = float(min_citations_per_year)
-        except (TypeError, ValueError) as exc:
+    if top_ratio is not None:
+        top_ratio = _float_option(top_ratio, "top_ratio")
+        if not 0.0 < top_ratio <= 1.0:
             raise ConfigurationError(
-                f"min_citations_per_year must be a positive number, "
-                f"got {min_citations_per_year!r}"
-            ) from exc
+                f"top_ratio must be greater than 0.0 and at most 1.0, got {top_ratio!r}"
+            )
+    if min_citations_per_year is not None:
+        min_citations_per_year = _float_option(
+            min_citations_per_year, "min_citations_per_year"
+        )
         if min_citations_per_year <= 0:
             raise ConfigurationError(
                 f"min_citations_per_year must be positive, got {min_citations_per_year!r}"
@@ -385,6 +382,19 @@ def search(
         min_citations_per_year=min_citations_per_year,
     )
     return result
+
+
+def _float_option(value: object, name: str) -> float:
+    """Coerce a numeric search option to a finite float, or raise ConfigurationError."""
+    if isinstance(value, bool):
+        raise ConfigurationError(f"{name} must be a number, got {value!r}")
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ConfigurationError(f"{name} must be a number, got {value!r}") from exc
+    if not math.isfinite(number):
+        raise ConfigurationError(f"{name} must be a finite number, got {value!r}")
+    return number
 
 
 def _filter_types(

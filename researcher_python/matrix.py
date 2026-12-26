@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from typing import TextIO
 
+from ._markdown import md_cell
 from .errors import ExportError
 from .export import write_text
 from .format import _squash, bibtex_key, bibtex_pairs
@@ -270,12 +271,6 @@ def render_matrix_csv(
     return buffer.getvalue()
 
 
-def _md_cell(value: str) -> str:
-    """Make one cell safe inside a Markdown table cell."""
-    text = _squash(value)
-    return text.replace("\\", "\\\\").replace("|", "\\|") if text else ""
-
-
 def render_matrix_markdown(
     papers: Iterable[Paper],
     columns: Sequence[str] | None = None,
@@ -296,7 +291,7 @@ def render_matrix_markdown(
         "| " + " | ".join("---" for _ in names) + " |",
     ]
     for row in rows:
-        lines.append("| " + " | ".join(_md_cell(row[name]) for name in names) + " |")
+        lines.append("| " + " | ".join(md_cell(row[name]) for name in names) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -481,7 +476,7 @@ def render_synthesis_markdown(
         "| " + " | ".join("---" for _ in names) + " |",
     ]
     for row in rows:
-        lines.append("| " + " | ".join(_md_cell(row[n]) for n in names) + " |")
+        lines.append("| " + " | ".join(md_cell(row[n]) for n in names) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -596,13 +591,13 @@ def render_composition_markdown(report: Mapping[str, object]) -> str:
                     if not isinstance(bucket, Mapping):
                         continue
                     lines.append(
-                        f"| {dimension} | {_md_cell(str(value))} | "
+                        f"| {dimension} | {md_cell(str(value))} | "
                         f"{bucket.get('count', 0)} | {bucket.get('pct', 0.0)} |"
                     )
             other = payload.get("other")
             if isinstance(other, Mapping):
                 lines.append(
-                    f"| {dimension} | {_md_cell('(other)')} | "
+                    f"| {dimension} | {md_cell('(other)')} | "
                     f"{other.get('count', 0)} | {other.get('pct', 0.0)} |"
                 )
     return "\n".join(lines) + "\n"

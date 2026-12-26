@@ -9,6 +9,7 @@ defaulting to ``os.environ`` plus ``.env`` via python-dotenv.
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -110,7 +111,11 @@ class Settings:
             raise ConfigurationError(
                 f"setting 'timeout' must be a number, got {self.timeout!r}"
             )
-        if self.timeout <= 0:
+        try:
+            finite = math.isfinite(self.timeout)
+        except OverflowError:
+            finite = False
+        if not finite or self.timeout <= 0:
             raise ConfigurationError(
                 f"setting 'timeout' must be greater than 0, got {self.timeout} "
                 f"(set RESEARCHER_TIMEOUT to a positive value)"
@@ -152,17 +157,8 @@ class Settings:
         """
         value = getattr(self, name)
         if value in (None, ""):
-            env_name = {
-                "email": "RESEARCHER_EMAIL",
-                "semantic_scholar_api_key": "RESEARCHER_SEMANTIC_SCHOLAR_API_KEY",
-                "openalex_api_key": "RESEARCHER_OPENALEX_API_KEY",
-                "ncbi_api_key": "RESEARCHER_NCBI_API_KEY",
-                "stackexchange_key": "RESEARCHER_STACKEXCHANGE_KEY",
-                "reddit_client_id": "RESEARCHER_REDDIT_CLIENT_ID",
-                "reddit_client_secret": "RESEARCHER_REDDIT_CLIENT_SECRET",
-            }.get(name, name)
             raise ConfigurationError(
-                f"setting {name!r} is required; export {env_name} first"
+                f"setting {name!r} is required; export {_env_name_for(name)} first"
             )
         return str(value)
 
@@ -186,6 +182,15 @@ ENV_KEYS = {
     "RESEARCHER_TIMEOUT": "timeout",
     "RESEARCHER_ENRICH": "enrich_citations",
 }
+
+
+def _env_name_for(field: str) -> str:
+    """Env var feeding ``field``, read from :data:`ENV_KEYS`."""
+    for env_name, name in ENV_KEYS.items():
+        if name == field:
+            return env_name
+    return field
+
 
 _INT_FIELDS = frozenset({"max_results", "retries"})
 _FLOAT_FIELDS = frozenset({"timeout"})

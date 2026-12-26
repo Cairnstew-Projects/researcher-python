@@ -33,6 +33,7 @@ from .base import (
     apply_filters,
     parse_retry_after,
     require_dependency,
+    resolve_timeout,
     squash_text,
 )
 
@@ -214,9 +215,7 @@ class OpenAIRESource(Source):
     ) -> None:
         super().__init__(settings)
         self._httpx = require_dependency("httpx", self.name)
-        self._timeout = float(
-            self.settings.timeout if timeout is None else timeout
-        )
+        self._timeout = resolve_timeout(self.settings, timeout)
         # The API is a shared European service; be a polite client.
         self._gate = RateGate(0.5)
 

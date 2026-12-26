@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import abc
 import importlib
+import math
 import re
 import threading
 import time
@@ -27,7 +28,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import Settings
-from ..errors import SourceUnavailableError, UnsupportedOperation
+from ..errors import ConfigurationError, SourceUnavailableError, UnsupportedOperation
 from ..models import Paper
 from ..work_types import (
     DEFAULT_SEARCH_EXCLUDE_TYPES,
@@ -45,6 +46,7 @@ __all__ = [
     "matches_filters",
     "parse_retry_after",
     "require_dependency",
+    "resolve_timeout",
     "squash_text",
 ]
 
@@ -326,9 +328,28 @@ def parse_retry_after(headers: Any) -> float | None:
     if raw is None:
         return None
     try:
-        return max(0.0, float(raw))
-    except (TypeError, ValueError):
+        seconds = float(raw)
+    except (TypeError, ValueError, OverflowError):
         return None
+    if not math.isfinite(seconds):
+        return None
+    return max(0.0, seconds)
+
+
+def resolve_timeout(settings: Settings, timeout: float | None = None) -> float:
+    """Resolve a source's per-request timeout, validating finite and positive."""
+    value = settings.timeout if timeout is None else timeout
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigurationError(f"timeout must be a number, got {value!r}")
+    try:
+        seconds = float(value)
+    except OverflowError as exc:
+        raise ConfigurationError(
+            f"timeout must be greater than 0, got {value!r}"
+        ) from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ConfigurationError(f"timeout must be greater than 0, got {value!r}")
+    return seconds
 
 
 def require_dependency(module: str, source: str) -> Any:

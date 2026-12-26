@@ -38,6 +38,7 @@ from typing import Any
 from . import __version__, export, matrix
 from . import format as bib
 from ._atomic import atomic_write_text
+from ._markdown import md_cell
 from ._time import now_utc
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, WorkspaceError
@@ -113,10 +114,6 @@ def _resolve_source(
     raise ConfigurationError(f"{resolved} is neither a directory nor a file")
 
 
-def _md_cell(value: Any) -> str:
-    return _squash(value).replace("|", "\\|")
-
-
 def _render_matrix(
     pairs: Sequence[tuple[Paper, str, str]],
 ) -> str:
@@ -129,7 +126,7 @@ def _render_matrix(
     for paper, key, _entry in pairs:
         row = matrix.matrix_row(paper, _MATRIX_COLUMNS)
         cells = [key, *(row[column] for column in _MATRIX_COLUMNS)]
-        lines.append("| " + " | ".join(_md_cell(cell) for cell in cells) + " |")
+        lines.append("| " + " | ".join(md_cell(cell) for cell in cells) + " |")
     return "\n".join(lines) + "\n"
 
 

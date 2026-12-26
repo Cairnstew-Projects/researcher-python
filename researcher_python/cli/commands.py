@@ -32,7 +32,8 @@ from .. import (
     vocabulary,
 )
 from .. import __version__
-from ..config import ENV_KEYS, Settings
+from .._markdown import md_cell
+from ..config import ENV_KEYS, Settings, _env_name_for
 from ..errors import (
     ConfigurationError,
     ExportError,
@@ -159,9 +160,9 @@ def _env_var_from_error(exc: ConfigurationError) -> str:
     match = re.search(r"export (\S+) first", str(exc))
     if match:
         return match.group(1)
-    for env_name, field in ENV_KEYS.items():
+    for field in ENV_KEYS.values():
         if field in str(exc):
-            return env_name
+            return _env_name_for(field)
     return ""
 
 
@@ -636,10 +637,6 @@ def _search_table(papers: list[Paper]) -> str:
     return _table(["YEAR", "AUTHOR", "TITLE", "SOURCES", "ID"], rows)
 
 
-def _md_cell(value: Any) -> str:
-    """Make a value safe inside a Markdown table cell."""
-    text = _line(value)
-    return text.replace("\\", "\\\\").replace("|", "\\|") if text else ""
 
 
 def _search_markdown(papers: list[Paper]) -> str:
@@ -656,7 +653,7 @@ def _search_markdown(papers: list[Paper]) -> str:
             ", ".join(paper.sources),
             _best_id(paper),
         ]
-        lines.append("| " + " | ".join(_md_cell(cell) for cell in cells) + " |")
+        lines.append("| " + " | ".join(md_cell(cell) for cell in cells) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -1140,7 +1137,7 @@ def cmd_cite(args: argparse.Namespace, settings: Settings) -> int:
             lines.append(
                 "| "
                 + " | ".join(
-                    str(value).replace("|", "\\|")
+                    md_cell(value)
                     for value in (entry["key"], entry["cite_key"], entry["citation"])
                 )
                 + " |"
@@ -1231,7 +1228,7 @@ def cmd_verify(args: argparse.Namespace, settings: Settings) -> int:
             lines.append(
                 "| "
                 + " | ".join(
-                    value.replace("|", "\\|")
+                    md_cell(value)
                     for value in (
                         outcome.reference.key
                         or outcome.reference.primary_id()

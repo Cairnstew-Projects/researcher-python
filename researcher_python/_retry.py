@@ -10,6 +10,7 @@ behaviour, and each caller passes its own ``sleep`` so tests can stub the wait
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from typing import TypeVar
@@ -31,7 +32,12 @@ def retry_after(exc: ResearcherError) -> float | None:
     """Seconds from ``exc.retry_after``, or ``None`` if it is unusable."""
     value = getattr(exc, "retry_after", None)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
+        try:
+            seconds = float(value)
+        except OverflowError:
+            return None
+        if math.isfinite(seconds) and seconds >= 0:
+            return seconds
     return None
 
 

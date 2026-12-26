@@ -137,7 +137,18 @@ def test_throttle_backoff_ignores_garbage() -> None:
     throttle.note_backoff(None)
     throttle.note_backoff(-3)
     throttle.note_backoff(True)
+    throttle.note_backoff(float("nan"))
+    throttle.note_backoff(float("inf"))
+    throttle.note_backoff(10**400)
     assert throttle._cooldown_until == 0.0
+
+
+def test_throttle_backoff_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_time(monkeypatch)
+    throttle = WebThrottle(min_interval=0.0)
+    throttle.note_backoff(10**9)
+    throttle.wait()
+    assert SLEEPS == [pytest.approx(web_base.MAX_BACKOFF_SECONDS)]
 
 
 # ---------------------------------------------------------------------- #

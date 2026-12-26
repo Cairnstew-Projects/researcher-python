@@ -379,12 +379,18 @@ class TestPipelineIntegration:
             rp.search("x", sources=["openalex"], top_ratio=0.0, settings=rp.Settings())
         with pytest.raises(ConfigurationError, match="top_ratio"):
             rp.search("x", sources=["openalex"], top_ratio=2.0, settings=rp.Settings())
+        for bad in (float("nan"), float("inf"), "not-a-number", True, 10**400):
+            with pytest.raises(ConfigurationError, match="top_ratio"):
+                rp.search("x", sources=["openalex"], top_ratio=bad, settings=rp.Settings())
 
     def test_min_score_is_validated(self) -> None:
         from researcher_python.errors import ConfigurationError
 
         with pytest.raises(ConfigurationError, match="min_score"):
             rp.search("x", sources=["openalex"], min_score=1.5, settings=rp.Settings())
+        for bad in (float("nan"), float("inf"), "not-a-number", True, 10**400):
+            with pytest.raises(ConfigurationError, match="min_score"):
+                rp.search("x", sources=["openalex"], min_score=bad, settings=rp.Settings())
 
     def test_pipeline_passes_the_field_scope_through(self, mixed_source) -> None:
         from researcher_python.sources.base import SearchFilters

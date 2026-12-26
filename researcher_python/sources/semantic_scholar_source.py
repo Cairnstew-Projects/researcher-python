@@ -31,7 +31,7 @@ from typing import Any
 from urllib.parse import quote
 
 from .._redact import redact
-from ..config import ENV_KEYS, Settings
+from ..config import Settings, _env_name_for
 from ..errors import NotFoundError, RateLimitError, SourceError
 from ..ids import (
     is_arxiv_id,
@@ -87,17 +87,6 @@ _INTERVAL = 1.1
 # ---------------------------------------------------------------------- #
 # Pure helpers (D4: no network)
 # ---------------------------------------------------------------------- #
-
-
-def _env_var_for(field: str) -> str:
-    """Env var that feeds ``field``, read from :data:`config.ENV_KEYS`.
-
-    Never hardcoded: adding a setting updates one mapping, not this adapter.
-    """
-    for env_name, name in ENV_KEYS.items():
-        if name == field:
-            return env_name
-    return field
 
 
 def _external_versions(doi: str, arxiv_id: str) -> list[PaperVersion]:
@@ -328,7 +317,7 @@ class SemanticScholarSource(Source):
             message += f" (Retry-After: {delay:g}s)"
         if not self.settings.semantic_scholar_api_key:
             # D7: name the setting to fix it, straight from ENV_KEYS.
-            message += f"; set {_env_var_for('semantic_scholar_api_key')} to raise the quota"
+            message += f"; set {_env_name_for('semantic_scholar_api_key')} to raise the quota"
         return message
 
     def _data(self, payload: Any) -> list[dict[str, Any]]:

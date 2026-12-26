@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ._markdown import md_cell
 from .errors import ConfigurationError
 from .format import bibtex_pairs
 from .models import TRIAGE_LABELS, Paper
@@ -332,19 +333,14 @@ def render_themed_csv(result: ThemedSynthesis) -> str:
     return buffer.getvalue()
 
 
-def _md_cell(value: str) -> str:
-    text = squash_text(value)
-    return text.replace("\\", "\\\\").replace("|", "\\|") if text else ""
-
-
 def render_themed_markdown(result: ThemedSynthesis) -> str:
     names = _fieldnames(result)
     lines = [
-        "| " + " | ".join(_md_cell(name) for name in names) + " |",
+        "| " + " | ".join(md_cell(name) for name in names) + " |",
         "| " + " | ".join("---" for _ in names) + " |",
     ]
     for row in result.rows:
         lines.append(
-            "| " + " | ".join(_md_cell(row.get(name, "")) for name in names) + " |"
+            "| " + " | ".join(md_cell(row.get(name, "")) for name in names) + " |"
         )
     return "\n".join(lines) + "\n"

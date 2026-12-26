@@ -43,6 +43,7 @@ quota/backoff state.
 from __future__ import annotations
 
 import abc
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any, Mapping
@@ -55,7 +56,7 @@ from ..errors import (
     ResearcherError,
     SourceError,
 )
-from ..sources.base import squash_text
+from ..sources.base import resolve_timeout, squash_text
 
 __all__ = [
     "WebResult",
@@ -159,6 +160,10 @@ class WebSearchResult:
 # ---------------------------------------------------------------------- #
 
 
+#: Upper bound on a server-supplied ``backoff``/rate-header cooldown (5 min).
+MAX_BACKOFF_SECONDS = 300.0
+
+
 class WebThrottle:
     """Minimum-interval gate plus an adaptive API-hint cooldown.
 
@@ -196,14 +201,16 @@ class WebThrottle:
         (Stack Exchange's ``backoff`` field).  The cooldown is monotonic —
         the longest hint wins.
         """
-        if (
-            isinstance(seconds, (int, float))
-            and not isinstance(seconds, bool)
-            and seconds > 0
-        ):
-            self._cooldown_until = max(
-                self._cooldown_until, time.monotonic() + float(seconds)
-            )
+        if isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
+            try:
+                value = float(seconds)
+            except OverflowError:
+                return
+            if math.isfinite(value) and value > 0:
+                self._cooldown_until = max(
+                    self._cooldown_until,
+                    time.monotonic() + min(value, MAX_BACKOFF_SECONDS),
+                )
 
 
 # ---------------------------------------------------------------------- #
@@ -273,9 +280,7 @@ class WebSource(abc.ABC):
         **_: object,
     ) -> None:
         self.settings = settings if settings is not None else Settings()
-        self._timeout = float(
-            self.settings.timeout if timeout is None else timeout
-        )
+        self._timeout = resolve_timeout(self.settings, timeout)
         self._throttle = WebThrottle(self.default_interval)
         #: Wrapper metadata from the most recent successful response
         #: (``quota_*``, ``backoff``, ...); empty until the first request.

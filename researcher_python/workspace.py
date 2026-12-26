@@ -56,6 +56,7 @@ from typing import Any
 from . import export, pipeline
 from . import __version__
 from ._atomic import atomic_write_json, atomic_write_text
+from ._markdown import md_cell
 from ._time import now_utc
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, SourceError, WorkspaceError
@@ -388,13 +389,8 @@ _LOG_COLUMNS: tuple[tuple[str, Any], ...] = (
 )
 
 
-def _cell(value: Any) -> str:
-    """Escape a Markdown table cell; collapse newlines, escape pipes."""
-    return _text(value).replace("|", "\\|")
-
-
 def _row(entry: Mapping[str, Any]) -> str:
-    return "| " + " | ".join(_cell(getter(entry)) for _, getter in _LOG_COLUMNS) + " |"
+    return "| " + " | ".join(md_cell(getter(entry)) for _, getter in _LOG_COLUMNS) + " |"
 
 
 def render_log_markdown(entries: Iterable[Mapping[str, Any]]) -> str:
