@@ -111,7 +111,11 @@ class Settings:
             raise ConfigurationError(
                 f"setting 'timeout' must be a number, got {self.timeout!r}"
             )
-        if not math.isfinite(self.timeout) or self.timeout <= 0:
+        try:
+            finite = math.isfinite(self.timeout)
+        except OverflowError:
+            finite = False
+        if not finite or self.timeout <= 0:
             raise ConfigurationError(
                 f"setting 'timeout' must be greater than 0, got {self.timeout} "
                 f"(set RESEARCHER_TIMEOUT to a positive value)"

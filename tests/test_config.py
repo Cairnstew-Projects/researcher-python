@@ -47,7 +47,9 @@ def test_valid_timeouts_are_accepted(value: float) -> None:
     assert Settings(timeout=value).timeout == value
 
 
-@pytest.mark.parametrize("value", [0, 0.0, -1, -30.5, float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "value", [0, 0.0, -1, -30.5, float("nan"), float("inf"), 10**400]
+)
 def test_invalid_timeouts_are_rejected(value: float) -> None:
     with pytest.raises(ConfigurationError) as excinfo:
         Settings(timeout=value)

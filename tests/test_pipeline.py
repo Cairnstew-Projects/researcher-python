@@ -564,7 +564,7 @@ def test_rate_limit_without_retry_after_falls_back_to_two_seconds(fakes: None) -
 
 
 def test_rate_limit_sleep_ignores_unusable_retry_after(fakes: None) -> None:
-    for bad in (-5.0, float("nan"), float("inf")):
+    for bad in (-5.0, float("nan"), float("inf"), 10**400):
         SLEEPS.clear()
         BEHAVIOUR["openalex"] = {
             "search_error": RateLimitError("openalex", "slow down", retry_after=bad),

@@ -94,7 +94,7 @@ def test_pipeline_age_filter_keeps_unknown_and_records_as_of(fake) -> None:
         pipeline.search(
             "q", sources=["fake"], min_citations_per_year=0, enrich=False
         )
-    for bad in (float("nan"), float("inf"), "lots", True):
+    for bad in (float("nan"), float("inf"), "lots", True, 10**400):
         with pytest.raises(ConfigurationError):
             pipeline.search(
                 "q", sources=["fake"], min_citations_per_year=bad, enrich=False

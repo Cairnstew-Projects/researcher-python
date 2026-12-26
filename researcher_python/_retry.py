@@ -32,7 +32,10 @@ def retry_after(exc: ResearcherError) -> float | None:
     """Seconds from ``exc.retry_after``, or ``None`` if it is unusable."""
     value = getattr(exc, "retry_after", None)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        seconds = float(value)
+        try:
+            seconds = float(value)
+        except OverflowError:
+            return None
         if math.isfinite(seconds) and seconds >= 0:
             return seconds
     return None

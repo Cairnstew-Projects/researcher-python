@@ -201,16 +201,16 @@ class WebThrottle:
         (Stack Exchange's ``backoff`` field).  The cooldown is monotonic —
         the longest hint wins.
         """
-        if (
-            isinstance(seconds, (int, float))
-            and not isinstance(seconds, bool)
-            and math.isfinite(seconds)
-            and seconds > 0
-        ):
-            self._cooldown_until = max(
-                self._cooldown_until,
-                time.monotonic() + min(float(seconds), MAX_BACKOFF_SECONDS),
-            )
+        if isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
+            try:
+                value = float(seconds)
+            except OverflowError:
+                return
+            if math.isfinite(value) and value > 0:
+                self._cooldown_until = max(
+                    self._cooldown_until,
+                    time.monotonic() + min(value, MAX_BACKOFF_SECONDS),
+                )
 
 
 # ---------------------------------------------------------------------- #

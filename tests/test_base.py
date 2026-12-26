@@ -197,6 +197,7 @@ def test_source_repr_names_the_class() -> None:
         ({"Retry-After": "soon"}, None),  # garbage
         ({"Retry-After": "nan"}, None),
         ({"Retry-After": "inf"}, None),
+        ({"Retry-After": 10**400}, None),
         ({"Retry-After": ""}, None),
         ({"Retry-After": None}, None),
     ],
@@ -221,7 +222,7 @@ def test_resolve_timeout_uses_settings_then_explicit_override() -> None:
 
 
 @pytest.mark.parametrize(
-    "value", [0, -1, float("nan"), float("inf"), True, "30"]
+    "value", [0, -1, float("nan"), float("inf"), True, "30", 10**400]
 )
 def test_resolve_timeout_rejects_invalid_values(value: object) -> None:
     with pytest.raises(ConfigurationError, match="timeout"):

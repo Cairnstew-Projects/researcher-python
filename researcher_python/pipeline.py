@@ -390,7 +390,7 @@ def _float_option(value: object, name: str) -> float:
         raise ConfigurationError(f"{name} must be a number, got {value!r}")
     try:
         number = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ConfigurationError(f"{name} must be a number, got {value!r}") from exc
     if not math.isfinite(number):
         raise ConfigurationError(f"{name} must be a finite number, got {value!r}")

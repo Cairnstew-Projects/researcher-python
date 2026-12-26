@@ -139,6 +139,7 @@ def test_throttle_backoff_ignores_garbage() -> None:
     throttle.note_backoff(True)
     throttle.note_backoff(float("nan"))
     throttle.note_backoff(float("inf"))
+    throttle.note_backoff(10**400)
     assert throttle._cooldown_until == 0.0
 
 

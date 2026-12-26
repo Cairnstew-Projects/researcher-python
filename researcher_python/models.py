@@ -915,12 +915,16 @@ def _as_float(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
         return number if math.isfinite(number) else None
     if isinstance(value, str):
         match = _FLOAT_RE.search(value)
         if match:
-            return float(match.group())
+            number = float(match.group())
+            return number if math.isfinite(number) else None
     return None
 
 

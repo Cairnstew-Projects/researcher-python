@@ -77,7 +77,7 @@ def test_from_dict_coerces_wrong_typed_values() -> None:
 
 
 def test_from_dict_rejects_non_finite_relevance() -> None:
-    for value in (float("nan"), float("inf"), float("-inf")):
+    for value in (float("nan"), float("inf"), float("-inf"), 10**400, "9" * 400):
         assert Paper.from_dict({"relevance": value}).relevance is None
     assert Paper.from_dict({"relevance": 0.5}).relevance == 0.5
 

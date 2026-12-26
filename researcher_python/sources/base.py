@@ -329,7 +329,7 @@ def parse_retry_after(headers: Any) -> float | None:
         return None
     try:
         seconds = float(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(seconds):
         return None
@@ -341,7 +341,12 @@ def resolve_timeout(settings: Settings, timeout: float | None = None) -> float:
     value = settings.timeout if timeout is None else timeout
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ConfigurationError(f"timeout must be a number, got {value!r}")
-    seconds = float(value)
+    try:
+        seconds = float(value)
+    except OverflowError as exc:
+        raise ConfigurationError(
+            f"timeout must be greater than 0, got {value!r}"
+        ) from exc
     if not math.isfinite(seconds) or seconds <= 0:
         raise ConfigurationError(f"timeout must be greater than 0, got {value!r}")
     return seconds
