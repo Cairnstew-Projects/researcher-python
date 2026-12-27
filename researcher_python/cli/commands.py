@@ -1507,7 +1507,7 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
         raise ConfigurationError(f"{from_file} holds no records")
     outcome = apply_updates(papers, raw_updates, strict=strict)
     target = str(args.out or from_file)
-    export.to_json(papers, target, meta=envelope.meta or None)
+    export.write_result_file(papers, target, meta=envelope.meta or None)
     summary = matrix.screen_summary(papers)
     _print_label_result(
         {
@@ -1578,7 +1578,7 @@ def cmd_prescreen(args: argparse.Namespace, settings: Settings) -> int:
                     continue
                 hit.paper.label_as("excluded", "pre-screen: " + hit.reason)
                 applied += 1
-            export.to_json(
+            export.write_result_file(
                 papers, str(args.out or from_file), meta=envelope.meta or None
             )
         payload = report.as_dict(limit=getattr(args, "limit", 50))

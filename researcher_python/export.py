@@ -46,6 +46,7 @@ __all__ = [
     "read_envelope",
     "to_json",
     "to_jsonl",
+    "write_result_file",
     "write_text",
 ]
 
@@ -102,6 +103,22 @@ def to_jsonl(papers: Iterable[Paper], dest: str | os.PathLike[str] | TextIO) -> 
                 handle.write("\n")
     except OSError as exc:
         raise ExportError(f"could not write {_label(dest)}: {exc}", cause=exc) from exc
+
+
+def write_result_file(
+    papers: Iterable[Paper],
+    dest: str | os.PathLike[str],
+    *,
+    meta: Mapping[str, Any] | None = None,
+) -> None:
+    """Write a saved result set, keeping a ``.jsonl`` target JSONL.
+
+    JSONL is unversioned by design, so ``meta`` is written only for JSON.
+    """
+    if Path(dest).suffix.lower() == ".jsonl":
+        to_jsonl(papers, dest)
+    else:
+        to_json(papers, dest, meta=meta)
 
 
 def write_text(text: str, dest: str | os.PathLike[str] | TextIO) -> None:

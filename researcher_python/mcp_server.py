@@ -1576,9 +1576,9 @@ def _tool_label(
             papers = envelope.papers
             outcome = apply_updates(papers, raw_updates, strict=strict)
             target = out_file or from_file
-            from .export import to_json
+            from .export import write_result_file
 
-            to_json(papers, target, meta=envelope.meta or None)
+            write_result_file(papers, target, meta=envelope.meta or None)
         except ResearcherError as exc:
             return _fail(exc)
         return _ok(
@@ -1672,9 +1672,11 @@ def _tool_prescreen(
                         continue
                     hit.paper.label_as("excluded", "pre-screen: " + hit.reason)
                     applied += 1
-                from .export import to_json
+                from .export import write_result_file
 
-                to_json(papers, out_file or from_file, meta=envelope.meta or None)
+                write_result_file(
+                    papers, out_file or from_file, meta=envelope.meta or None
+                )
             payload = report.as_dict(limit=limit)
             payload["applied"] = applied
             payload["summary"] = matrix.screen_summary(papers)
