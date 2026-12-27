@@ -17,6 +17,7 @@ from researcher_python.export import (
     from_jsonl,
     to_json,
     to_jsonl,
+    write_result_file,
 )
 from researcher_python.models import Author, Paper
 
@@ -109,6 +110,18 @@ def test_jsonl_has_one_object_per_line_and_no_blank_line(tmp_path: Path) -> None
     assert len(text.splitlines()) == 3
     for line in text.splitlines():
         assert isinstance(json.loads(line), dict)
+
+
+def test_write_result_file_selects_format_by_suffix(tmp_path: Path) -> None:
+    papers = sample_papers()
+    as_json = tmp_path / "papers.json"
+    as_jsonl = tmp_path / "papers.jsonl"
+    write_result_file(papers, as_json, meta={"query": "x"})
+    write_result_file(papers, as_jsonl, meta={"query": "x"})
+
+    assert as_dicts(export.read_envelope(as_json).papers) == as_dicts(papers)
+    assert export.read_envelope(as_json).meta == {"query": "x"}
+    assert as_dicts(from_jsonl(as_jsonl)) == as_dicts(papers)
 
 
 def test_json_writes_utf8_without_escaping(tmp_path: Path) -> None:

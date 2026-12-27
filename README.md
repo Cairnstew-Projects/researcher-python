@@ -294,7 +294,9 @@ accepts a batch so screening 1,000 records does not take 1,000 calls:
 validated before anything is written; `--lenient` applies the valid entries and
 reports invalid ones. Unmatched ids are reported, never silently ignored.
 `python -m researcher_python label ...` is the compatibility alias and behaves
-exactly like `screen`.
+exactly like `screen`. A `.jsonl` result file stays JSONL when `screen` or
+`prescreen --apply` writes it back; any other target keeps its versioned JSON
+envelope and meta.
 
 `prescreen` evaluates a fixed, ordered rule set — no title, no abstract, a
 work type in `grant`/`standard`/`dataset`, and a year outside `--year-from`/

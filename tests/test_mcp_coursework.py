@@ -105,6 +105,25 @@ class TestScreeningLoopTools:
         assert applied["applied"] == 1
         assert export.from_json(str(target))[0].triage_label() == "excluded"
 
+    def test_jsonl_write_back_stays_jsonl(self, tmp_path) -> None:
+        target = tmp_path / "results.jsonl"
+        export.to_jsonl(
+            [
+                _paper("10.1/a", 2020, "No abstract"),
+                _paper("10.1/b", 2021, "Has abstract", abstract="text"),
+            ],
+            target,
+        )
+        labelled = mcp_mod._tool_label(
+            from_file=str(target), set_label="general", ids=["10.1/b"]
+        )
+        assert labelled["ok"] is True
+        applied = mcp_mod._tool_prescreen(from_file=str(target), apply=True)
+        assert applied["ok"] is True
+        papers = {p.doi: p for p in export.from_jsonl(target)}
+        assert papers["10.1/a"].triage_label() == "excluded"
+        assert papers["10.1/b"].triage_label() == "general"
+
     def test_screening_preserves_the_search_meta(self, tmp_path) -> None:
         target = tmp_path / "raw.json"
         export.to_json(

@@ -342,6 +342,28 @@ class TestJsonlInput:
         assert main(["matrix", "--from-file", str(target)]) == 0
         assert "10.1/z" in capsys.readouterr().out
 
+    def test_screen_keeps_jsonl_as_jsonl(self, tmp_path) -> None:
+        target = tmp_path / "results.jsonl"
+        export.to_jsonl([_paper("10.1/z", 2021, "A JSONL record")], target)
+        assert main(["screen", str(target), "--set", "core"]) == 0
+        papers = export.from_jsonl(target)
+        assert [p.triage_label() for p in papers] == ["core"]
+
+    def test_prescreen_apply_keeps_jsonl_as_jsonl(self, tmp_path) -> None:
+        target = tmp_path / "raw.jsonl"
+        export.to_jsonl([_paper("10.1/z", 2020, "No abstract")], target)
+        assert main(["prescreen", str(target), "--apply"]) == 0
+        papers = export.from_jsonl(target)
+        assert papers[0].triage_label() == "excluded"
+        assert papers[0].exclusion_reason.startswith("pre-screen:")
+
+    def test_screen_out_jsonl_uses_jsonl(self, results_file, tmp_path) -> None:
+        target = tmp_path / "screened.jsonl"
+        assert main(
+            ["screen", str(results_file), "--set", "core", "--out", str(target)]
+        ) == 0
+        assert {p.triage_label() for p in export.from_jsonl(target)} == {"core"}
+
     def test_an_empty_file_renders_an_empty_matrix(self, tmp_path, capsys) -> None:
         target = tmp_path / "empty.json"
         target.write_text("")
