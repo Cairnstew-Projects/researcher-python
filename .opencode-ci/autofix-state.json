@@ -273,6 +273,15 @@
           "outcome": "pending"
         }
       ]
+    },
+    "pr-41": {
+      "attempts": [
+        {
+          "issue": 41,
+          "at": "2026-12-28T02:58:10.825749921Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -583,6 +592,12 @@
       "fingerprint": "pr-40",
       "issue": 40,
       "at": "2026-12-28T02:53:00.276383952Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-41",
+      "issue": 41,
+      "at": "2026-12-28T02:58:10.825749921Z"
     }
   ]
 }
