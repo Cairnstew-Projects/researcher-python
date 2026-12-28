@@ -257,6 +257,14 @@ def test_default_interval_reflects_api_key() -> None:
     assert keyed.default_interval == pytest.approx(0.1)  # 10 req/s
 
 
+def test_entrez_urlopen_uses_the_configured_timeout() -> None:
+    import Bio.Entrez
+
+    source = PubMedSource(Settings(email="a@example.com", timeout=7.5))
+    assert source._timeout == 7.5
+    assert Bio.Entrez.urlopen.keywords == {"timeout": 7.5}
+
+
 @pytest.mark.parametrize(
     ("key", "hint"),
     [

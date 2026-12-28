@@ -315,6 +315,15 @@ def test_invalid_max_bytes_is_rejected(http: dict, tmp_path: Path, value: Any) -
     assert http["calls"] == []
 
 
+def test_non_http_pdf_url_is_rejected_without_a_request(
+    http: dict, tmp_path: Path
+) -> None:
+    paper = Paper(title="Local", pdf_url="file:///etc/passwd")
+    with pytest.raises(DownloadError, match="unsupported URL"):
+        download_pdf(paper, tmp_path)
+    assert http["calls"] == []
+
+
 def test_part_file_is_removed_after_a_failed_download(
     http: dict, tmp_path: Path
 ) -> None:

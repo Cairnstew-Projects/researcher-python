@@ -63,6 +63,14 @@ def stub_time(monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------------------------------------------- #
 
 
+def test_web_source_search_rejects_invalid_max_results() -> None:
+    source = StackExchangeSource(Settings())
+    with pytest.raises(ConfigurationError, match="limit"):
+        source.search("python", max_results=-1)
+    with pytest.raises(ConfigurationError, match="limit"):
+        source.search("python", max_results="5")  # type: ignore[arg-type]
+
+
 def test_web_result_round_trips_through_dict() -> None:
     record = WebResult(
         source="stackoverflow",

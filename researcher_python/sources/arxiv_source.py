@@ -23,7 +23,15 @@ from ..config import Settings
 from ..errors import NotFoundError, SourceError
 from ..ids import is_arxiv_id, normalize_arxiv_id, normalize_doi
 from ..models import Author, Paper
-from .base import Capabilities, SearchFilters, Source, apply_filters, require_dependency, squash_text
+from .base import (
+    Capabilities,
+    SearchFilters,
+    Source,
+    apply_filters,
+    require_dependency,
+    resolve_limit,
+    squash_text,
+)
 
 __all__ = ["ArxivSource", "parse_arxiv_result"]
 
@@ -139,8 +147,7 @@ class ArxivSource(Source):
     # -- helpers ---------------------------------------------------------
 
     def _limit(self, limit: int | None) -> int:
-        want = self.settings.max_results if limit is None else int(limit)
-        return max(0, want)
+        return resolve_limit(self.settings, limit)
 
     def _search(self, **kwargs: Any) -> list[Any]:
         """Run one ``Search`` and return its raw ``Result`` objects."""

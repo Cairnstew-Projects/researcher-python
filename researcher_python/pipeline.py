@@ -52,6 +52,7 @@ from .ids import is_arxiv_id, is_doi, is_isbn, is_pmid
 from .models import (
     SORT_MODES,
     Paper,
+    _round_robin,
     citations_per_year,
     dedupe,
     sort_papers,
@@ -64,7 +65,7 @@ from .query import (
 )
 from .work_types import normalize_work_type
 from .sources import DEFAULT_SOURCES, create_source, source_names
-from .sources.base import SearchFilters
+from .sources.base import SearchFilters, resolve_limit
 
 __all__ = ["PipelineResult", "get", "search"]
 
@@ -275,7 +276,7 @@ def search(
     ):
         resolved_as_of = date.today().year
 
-    limit = settings.max_results if max_results is None else max(0, int(max_results))
+    limit = resolve_limit(settings, max_results)
     result = PipelineResult(
         query_plan=plan.to_dict() if plan is not None else None,
         as_of=resolved_as_of,
@@ -682,17 +683,6 @@ def _with_retry(operation, settings: Settings):
     it; ``_sleep`` stays here as this module's test seam.
     """
     return _retry.with_retry(operation, settings, sleep=_sleep)
-
-
-def _round_robin(groups: Iterable[list[Paper]]) -> list[Paper]:
-    """Interleave sources so no single source dominates the merged order."""
-    materialised = [list(g) for g in groups]
-    out: list[Paper] = []
-    for index in range(max((len(g) for g in materialised), default=0)):
-        for group in materialised:
-            if index < len(group):
-                out.append(group[index])
-    return out
 
 
 # ---------------------------------------------------------------------- #

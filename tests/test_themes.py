@@ -136,6 +136,12 @@ def test_themed_synthesis_escapes_cells_and_warns_without_keywords() -> None:
     result = themed_synthesis([paper], [Theme("Risk", ("risk",))])
     csv_text = render_themed_csv(result)
     assert '"risk, danger | x newline"' in csv_text
+
+    formula_paper = _paper("10.1/f", "Formula", notes="=HYPERLINK(\"http://x\")")
+    formula_result = themed_synthesis(
+        [formula_paper], [Theme("Link", ("HYPERLINK",))]
+    )
+    assert "'=HYPERLINK(\"\"http://x\"\")" in render_themed_csv(formula_result)
     md_text = render_themed_markdown(result)
     assert "\\|" in md_text
     assert "synthesis" in md_text

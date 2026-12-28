@@ -46,6 +46,7 @@ __all__ = [
     "matches_filters",
     "parse_retry_after",
     "require_dependency",
+    "resolve_limit",
     "resolve_timeout",
     "squash_text",
 ]
@@ -350,6 +351,16 @@ def resolve_timeout(settings: Settings, timeout: float | None = None) -> float:
     if not math.isfinite(seconds) or seconds <= 0:
         raise ConfigurationError(f"timeout must be greater than 0, got {value!r}")
     return seconds
+
+
+def resolve_limit(settings: Settings, limit: int | None = None) -> int:
+    """Resolve a source's record cap, validating it is a non-negative int."""
+    value = settings.max_results if limit is None else limit
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigurationError(f"limit must be an integer, got {value!r}")
+    if value < 0:
+        raise ConfigurationError(f"limit must be non-negative, got {value!r}")
+    return value
 
 
 def require_dependency(module: str, source: str) -> Any:

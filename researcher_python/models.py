@@ -822,6 +822,17 @@ def merge_sets(
     return MergeOutcome(papers=ordered, new=new, seen=list(seen.values()))
 
 
+def _round_robin(groups: Iterable[Iterable[Paper]]) -> list[Paper]:
+    """Interleave per-source lists so no single source dominates the merge."""
+    materialised = [list(group) for group in groups]
+    out: list[Paper] = []
+    for index in range(max((len(group) for group in materialised), default=0)):
+        for group in materialised:
+            if index < len(group):
+                out.append(group[index])
+    return out
+
+
 def dedupe(papers: Iterable[Paper]) -> list[Paper]:
     """Collapse records that describe the same work, preserving first-seen order.
 

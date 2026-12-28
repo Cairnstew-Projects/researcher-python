@@ -29,9 +29,11 @@ before any request is made rather than as a 400 from the API.
 
 from __future__ import annotations
 
+import functools
 import re
 import xml.etree.ElementTree as ET
 from typing import Any
+from urllib.request import urlopen as _stdlib_urlopen
 
 from .._redact import redact
 from ..config import Settings
@@ -45,6 +47,8 @@ from .base import (
     apply_filters,
     parse_retry_after,
     require_dependency,
+    resolve_limit,
+    resolve_timeout,
     squash_text,
 )
 
@@ -310,6 +314,12 @@ class PubMedSource(Source):
         self._entrez.tool = "researcher-python"
         if self.settings.ncbi_api_key:
             self._entrez.api_key = self.settings.ncbi_api_key
+        self._timeout = resolve_timeout(self.settings)
+        # Bio.Entrez calls the module-global ``urlopen`` without a timeout; bind
+        # the configured one here (Entrez settings are already process-global).
+        self._entrez.urlopen = functools.partial(
+            _stdlib_urlopen, timeout=self._timeout
+        )
 
     @property
     def default_interval(self) -> float:
@@ -424,7 +434,7 @@ class PubMedSource(Source):
         filters: SearchFilters | None = None,
     ) -> list[Paper]:
         self.require_support("search")
-        want = self.settings.max_results if limit is None else max(0, int(limit))
+        want = resolve_limit(self.settings, limit)
         text = (query or "").strip()
         if want == 0 or not text:
             return []

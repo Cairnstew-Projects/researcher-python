@@ -131,6 +131,25 @@ class TestLiteratureMatrix:
         # One physical line per record, so the note's newline is quoted.
         assert text.count("\n") == 4
 
+    def test_csv_neutralises_spreadsheet_formulas(self) -> None:
+        paper = Paper(
+            doi="10.1/formula",
+            title="=SUM(A1:A2)",
+            venue="-2+3",
+            notes="@cmd",
+            year=2020,
+        )
+        rows = list(
+            csv.reader(
+                io.StringIO(
+                    matrix.render_matrix_csv(
+                        [paper], ("title", "venue", "notes")
+                    )
+                )
+            )
+        )
+        assert rows[1] == ["'=SUM(A1:A2)", "'-2+3", "'@cmd"]
+
     def test_markdown_has_a_header_and_a_separator(self) -> None:
         lines = matrix.render_matrix_markdown(ALL, ("key", "title")).strip().split("\n")
         assert lines[0] == "| key | title |"

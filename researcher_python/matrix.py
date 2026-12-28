@@ -183,6 +183,14 @@ def column_names() -> list[str]:
     return list(COLUMNS)
 
 
+def _csv_cell(value: object) -> str:
+    """Neutralise spreadsheet formulas in CSV cells from untrusted metadata."""
+    text = "" if value is None else str(value)
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def _resolve(columns: Sequence[str] | None) -> tuple[str, ...]:
     if columns is None:
         return LITERATURE_COLUMNS
@@ -267,7 +275,7 @@ def render_matrix_csv(
     )
     writer.writeheader()
     for row in matrix_rows(papers, names, cite_keys=cite_keys):
-        writer.writerow(row)
+        writer.writerow({name: _csv_cell(row[name]) for name in names})
     return buffer.getvalue()
 
 
@@ -453,7 +461,7 @@ def render_synthesis_csv(
     )
     writer.writeheader()
     for row in rows:
-        writer.writerow(row)
+        writer.writerow({name: _csv_cell(row[name]) for name in row})
     return buffer.getvalue()
 
 
