@@ -2029,6 +2029,10 @@ def _tool_bibliography(
     if format not in _BIB_FORMATS:
         return _fail_bad_format(format)
     if labels:
+        if not (workspace or from_file):
+            return _fail(
+                ConfigurationError("labels applies to from_file or workspace")
+            )
         unknown = [name for name in labels if name not in TRIAGE_LABELS]
         if unknown:
             return _fail(
