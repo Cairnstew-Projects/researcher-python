@@ -23,7 +23,7 @@ from ..config import Settings
 from ..errors import NotFoundError
 from ..models import Paper
 from .crossref_source import CrossrefSource, parse_crossref_work
-from .base import Capabilities, SearchFilters, apply_filters
+from .base import Capabilities, SearchFilters, apply_filters, resolve_limit
 
 __all__ = ["ACMSource", "ACM_DOI_PREFIX"]
 
@@ -68,7 +68,7 @@ class ACMSource(CrossrefSource):
         result set that claims to be ACM-only.
         """
         self.require_support("search")
-        want = self.settings.max_results if limit is None else max(0, int(limit))
+        want = resolve_limit(self.settings, limit)
         text = (query or "").strip()
         if want == 0 or not text:
             return []

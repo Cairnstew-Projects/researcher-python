@@ -48,6 +48,7 @@ from .base import (
     Source,
     apply_filters,
     parse_retry_after,
+    resolve_limit,
     resolve_timeout,
     squash_text,
 )
@@ -495,7 +496,7 @@ class OpenAlexSource(Source):
         filters: SearchFilters | None = None,
     ) -> list[Paper]:
         self.require_support("search")
-        want = self.settings.max_results if limit is None else max(0, int(limit))
+        want = resolve_limit(self.settings, limit)
         text = (query or "").strip()
         if want == 0 or not text:
             return []

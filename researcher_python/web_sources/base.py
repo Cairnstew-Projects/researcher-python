@@ -56,7 +56,7 @@ from ..errors import (
     ResearcherError,
     SourceError,
 )
-from ..sources.base import resolve_timeout, squash_text
+from ..sources.base import resolve_limit, resolve_timeout, squash_text
 
 __all__ = [
     "WebResult",
@@ -410,7 +410,7 @@ class WebSource(abc.ABC):
         calls made.
         """
         text = (query or "").strip()
-        want = self.settings.max_results if max_results is None else max(0, int(max_results))
+        want = resolve_limit(self.settings, max_results)
         if want == 0 or not text:
             return WebSearchResult(source=self.name, results=[], pages=0)
 

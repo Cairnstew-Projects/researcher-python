@@ -28,6 +28,7 @@ from typing import Any
 from ._markdown import md_cell
 from .errors import ConfigurationError
 from .format import bibtex_pairs
+from .matrix import _csv_cell
 from .models import TRIAGE_LABELS, Paper
 from .sources.base import squash_text
 
@@ -329,7 +330,7 @@ def render_themed_csv(result: ThemedSynthesis) -> str:
     )
     writer.writeheader()
     for row in result.rows:
-        writer.writerow({name: row.get(name, "") for name in names})
+        writer.writerow({name: _csv_cell(row.get(name, "")) for name in names})
     return buffer.getvalue()
 
 

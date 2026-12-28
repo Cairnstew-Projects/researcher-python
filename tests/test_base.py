@@ -20,6 +20,7 @@ from researcher_python.sources.base import (
     Source,
     parse_retry_after,
     require_dependency,
+    resolve_limit,
     resolve_timeout,
     squash_text,
 )
@@ -227,3 +228,19 @@ def test_resolve_timeout_uses_settings_then_explicit_override() -> None:
 def test_resolve_timeout_rejects_invalid_values(value: object) -> None:
     with pytest.raises(ConfigurationError, match="timeout"):
         resolve_timeout(Settings(), value)  # type: ignore[arg-type]
+
+
+# -- resolve_limit -----------------------------------------------------------
+
+
+def test_resolve_limit_uses_settings_then_explicit_override() -> None:
+    settings = Settings(max_results=12)
+    assert resolve_limit(settings) == 12
+    assert resolve_limit(settings, 3) == 3
+    assert resolve_limit(settings, 0) == 0
+
+
+@pytest.mark.parametrize("value", [-1, True, "10", 1.5])
+def test_resolve_limit_rejects_invalid_overrides(value: object) -> None:
+    with pytest.raises(ConfigurationError, match="limit"):
+        resolve_limit(Settings(), value)  # type: ignore[arg-type]

@@ -34,7 +34,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 
@@ -65,6 +65,7 @@ _CHUNK = 65536
 _SLUG_LEN = 60
 #: Hard ceiling on bytes written for one PDF download (100 MiB).
 MAX_PDF_BYTES = 100 * 1024 * 1024
+_ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
 
 
 @dataclass(slots=True)
@@ -136,6 +137,16 @@ def _filename(paper: Paper) -> str:
     return f"{_slug(paper.title)}-{_short_id(paper)}.pdf"
 
 
+def _is_fetchable_url(url: object) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme.lower() in _ALLOWED_URL_SCHEMES and bool(parts.netloc)
+
+
 # ---------------------------------------------------------------------- #
 # Resolution
 # ---------------------------------------------------------------------- #
@@ -177,6 +188,14 @@ def download_pdf(
     def attempt(url: str, via: str) -> DownloadResult | None:
         """Try one candidate; a failure is recorded and the next one runs."""
         try:
+            if not _is_fetchable_url(url):
+                failures.append(
+                    redact(
+                        f"{via}: {url} -> unsupported URL (expected http or https)",
+                        *settings.secret_values(),
+                    )
+                )
+                return None
             if not _stream_pdf(url, part, float(settings.timeout), max_bytes):
                 failures.append(
                     redact(

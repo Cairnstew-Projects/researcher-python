@@ -45,6 +45,7 @@ from .errors import ConfigurationError, ResearcherError, WorkspaceError
 from .models import TRIAGE_LABELS, Paper
 from .outline import OUTLINE_KINDS, render_outline
 from .prisma import render_prisma_markdown
+from .sources.base import squash_text as _squash
 from .workspace import Workspace
 
 __all__ = [
@@ -72,10 +73,6 @@ _MATRIX_COLUMNS: tuple[str, ...] = (
     "open_access",
     "notes",
 )
-
-
-def _squash(value: Any) -> str:
-    return " ".join(str(value or "").split())
 
 
 def _resolve_source(

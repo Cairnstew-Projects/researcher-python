@@ -52,7 +52,7 @@ from .errors import (
     UnsupportedOperation,
 )
 from .ids import normalize_arxiv_id, normalize_doi, normalize_pmid, normalize_title
-from .models import Paper, dedupe
+from .models import Paper, _round_robin, dedupe
 from .sources import create_source, get_source_class, source_names
 
 __all__ = ["CITATION_SORT_MODES", "CITATION_SOURCES", "CitationResult", "citations", "references"]
@@ -442,17 +442,6 @@ def _declares(name: str, direction: str) -> bool:
         # if the caller names it explicitly, construction reports the failure.
         return False
     return bool(getattr(capabilities, direction, False))
-
-
-def _round_robin(groups: Iterable[list[Paper]]) -> list[Paper]:
-    """Interleave sources so no single source dominates (same rule as search)."""
-    materialised = [list(group) for group in groups]
-    out: list[Paper] = []
-    for index in range(max((len(group) for group in materialised), default=0)):
-        for group in materialised:
-            if index < len(group):
-                out.append(group[index])
-    return out
 
 
 def _strict_error(result: CitationResult) -> ResearcherError:

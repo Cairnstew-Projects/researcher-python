@@ -619,10 +619,6 @@ def _truncate(text: str, width: int) -> str:
     return text[: width - 3].rstrip() + "..."
 
 
-def _best_id(paper: Paper) -> str:
-    return paper.doi or paper.arxiv_id or paper.pmid or paper.pmcid or paper.isbn
-
-
 def _search_table(papers: list[Paper]) -> str:
     rows = [
         [
@@ -630,7 +626,7 @@ def _search_table(papers: list[Paper]) -> str:
             _first_author(paper),
             _truncate(paper.title, 70),
             ", ".join(paper.sources),
-            _best_id(paper),
+            paper.primary_id(),
         ]
         for paper in papers
     ]
@@ -651,7 +647,7 @@ def _search_markdown(papers: list[Paper]) -> str:
             _first_author(paper),
             paper.title,
             ", ".join(paper.sources),
-            _best_id(paper),
+            paper.primary_id(),
         ]
         lines.append("| " + " | ".join(md_cell(cell) for cell in cells) + " |")
     return "\n".join(lines) + "\n"
@@ -732,7 +728,7 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
         if labels:
             papers = [p for p in papers if p.triage_label() in labels]
         candidates = [
-            (_best_id(paper) or paper.title or "(untitled)", paper)
+            (paper.primary_id() or paper.title or "(untitled)", paper)
             for paper in papers
         ]
     else:

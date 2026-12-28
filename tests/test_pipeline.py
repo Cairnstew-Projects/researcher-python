@@ -365,6 +365,13 @@ def test_unknown_source_raises_up_front(fakes: None) -> None:
     assert CALLS == []  # nothing ran
 
 
+@pytest.mark.parametrize("value", [-1, "5", True])
+def test_invalid_max_results_raises_up_front(fakes: None, value: object) -> None:
+    with pytest.raises(ConfigurationError, match="limit"):
+        pipeline.search("query", sources=["openalex"], max_results=value)  # type: ignore[arg-type]
+    assert CALLS == []
+
+
 def test_invalid_sort_raises_up_front(fakes: None) -> None:
     with pytest.raises(ConfigurationError) as excinfo:
         pipeline.search("query", sources=["openalex"], sort="date")
