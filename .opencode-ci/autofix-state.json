@@ -286,6 +286,15 @@
           "ci": "green"
         }
       ]
+    },
+    "pr-42": {
+      "attempts": [
+        {
+          "issue": 42,
+          "at": "2026-12-28T06:51:45.927567383Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -618,6 +627,12 @@
       "at": "2026-12-28T03:06:24.284323761Z",
       "sha": "bf3321161ad8cf1e2e921f0e7af092fffa759c4a",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-42",
+      "issue": 42,
+      "at": "2026-12-28T06:51:45.927567383Z"
     }
   ]
 }
