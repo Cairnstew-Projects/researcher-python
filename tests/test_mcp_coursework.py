@@ -349,6 +349,31 @@ class TestBibliographyFromFile:
             payload = mcp_mod._tool_bibliography(from_file=results_file, format=fmt)
             assert needle in payload["text"], fmt
 
+    def test_labels_filter_the_rendered_set(self, results_file) -> None:
+        payload = mcp_mod._tool_bibliography(
+            from_file=results_file, labels=["core"]
+        )
+        assert payload["ok"] is True
+        assert payload["count"] == 1
+        assert "AI governance in practice" in payload["text"]
+        assert "older study" not in payload["text"]
+
+    def test_an_unknown_label_filter_is_a_configuration_error(self, results_file) -> None:
+        payload = mcp_mod._tool_bibliography(
+            from_file=results_file, labels=["maybe"]
+        )
+        assert payload["ok"] is False
+        assert payload["error"] == "ConfigurationError"
+        assert "maybe" in payload["message"]
+
+    def test_labels_require_a_saved_or_workspaced_set(self) -> None:
+        payload = mcp_mod._tool_bibliography(
+            identifiers=["10.1/a"], labels=["core"]
+        )
+        assert payload["ok"] is False
+        assert payload["error"] == "ConfigurationError"
+        assert "applies to" in payload["message"]
+
     def test_an_empty_file_yields_an_empty_list(self, tmp_path) -> None:
         target = tmp_path / "empty.json"
         target.write_text("")

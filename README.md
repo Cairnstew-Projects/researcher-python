@@ -1085,7 +1085,7 @@ The Nix package enables all runtime extras (`mcp` and `pdf`) by default, so
 | `references` | works the given paper cites | `citation.references` |
 | `citations` | works that cite the given paper | `citation.citations` |
 | `download_pdf` | fetch the open-access PDF | `download.download_pdf` |
-| `bibliography` | render Harvard / BibTeX / RIS / CSL-JSON or in-text Harvard citations | `format.render_*` |
+| `bibliography` | render Harvard / BibTeX / RIS / CSL-JSON or in-text Harvard citations; `labels=[...]` filters a saved/workspaced set | `format.render_*` |
 | `web_search` | Stack Overflow / Reddit records | `web_sources.web_search` |
 | `screen` | set labels / notes on a saved set or workspace; accepts a batch | `screening.apply_updates` |
 | `prescreen` | flag obvious exclusions by rule (report by default) | `screening.prescreen` |
@@ -1258,7 +1258,9 @@ served read-only from the persisted set. `page_source` says which happened:
 `search`, `cached_search` or `workspace_set`.
 
 `report(kind=...)`, `bibliography` and `screen` accept `workspace=` as an
-alternative to `from_file=`. The `matrix` and `synthesis` kinds return a
+alternative to `from_file=`. `bibliography` also accepts `labels=[...]` to keep
+only records with those screening labels (the MCP counterpart of the CLI's
+`--label`). The `matrix` and `synthesis` kinds return a
 `screening` report (`ready` / `message`) and accept `require_screening=True` to
 refuse an unscreened set. The server's **instructions** state all of this, so
 an MCP client is told to page rather than dump, to prefer a scored search with

@@ -2016,16 +2016,31 @@ def _tool_bibliography(
     accessed: str = "",
     workspace: str | None = None,
     in_text: bool = False,
+    labels: list[str] | None = None,
 ) -> dict[str, Any]:
     """Render a reference list: harvard, BibTeX, RIS or CSL-JSON.
 
     Sources: explicit ``identifiers``, a live ``query``, or ``from_file`` — a
     saved JSON/JSONL result set, which is the reproducible route: it renders
     what was actually screened instead of re-running a search whose results may
-    since have changed.
+    since have changed.  ``labels`` keeps only records with those triage
+    labels (the MCP counterpart of the CLI's ``--label``).
     """
     if format not in _BIB_FORMATS:
         return _fail_bad_format(format)
+    if labels:
+        if not (workspace or from_file):
+            return _fail(
+                ConfigurationError("labels applies to from_file or workspace")
+            )
+        unknown = [name for name in labels if name not in TRIAGE_LABELS]
+        if unknown:
+            return _fail(
+                ConfigurationError(
+                    f"unknown triage label(s) {', '.join(unknown)}; "
+                    f"expected one of {', '.join(TRIAGE_LABELS)}"
+                )
+            )
     errors: dict[str, str] = {}
     if workspace and (from_file or identifiers or query):
         return {
@@ -2075,6 +2090,10 @@ def _tool_bibliography(
             }
     except ResearcherError as exc:
         return _fail(exc)
+
+    if labels:
+        allowed = set(labels)
+        papers = [paper for paper in papers if paper.triage_label() in allowed]
 
     if in_text:
         if format != "harvard":
@@ -2365,14 +2384,15 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         accessed: str = "",
         workspace: str | None = None,
         in_text: bool = False,
+        labels: list[str] | None = None,
     ) -> dict:
-        """Render a reference list (harvard default, BibTeX, RIS, CSL-JSON)
-        from ids/query/from_file/workspace; ``in_text=True`` returns in-text
-        Harvard citations keyed by id and cite key instead.
+        """Render a reference list (harvard default, BibTeX, RIS, CSL-JSON) or
+        in-text Harvard citations (in_text=True); labels filters a saved or
+        workspaced set by screening label.
         """
         return _tool_bibliography(
             identifiers, query, format, sources, max_results, from_file,
-            accessed, workspace, in_text,
+            accessed, workspace, in_text, labels,
         )
 
     # --- web sources ---------------------------------------------------
