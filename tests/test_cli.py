@@ -300,6 +300,45 @@ def test_info_json_redacts_keys(
     assert payload["settings"]["timeout"] == 30.0
 
 
+def test_info_json_reports_every_documented_setting(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home = tmp_path / "home"
+    workspace = tmp_path / "ws"
+    env_file = tmp_path / ".env"
+    stack_key = "SE-SECRET"
+    reddit_id = "REDDIT-ID-SECRET"
+    reddit_secret = "REDDIT-SECRET"
+    stub_settings(
+        monkeypatch,
+        Settings(
+            email="user@example.com",
+            home=home,
+            workspace=workspace,
+            env_file=env_file,
+            enrich_citations=False,
+            stackexchange_key=stack_key,
+            reddit_client_id=reddit_id,
+            reddit_client_secret=reddit_secret,
+        ),
+    )
+
+    assert main(["info", "--format", "json"]) == 0
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    settings = payload["settings"]
+    assert settings["home"] == str(home)
+    assert settings["workspace"] == str(workspace)
+    assert settings["env_file"] == str(env_file)
+    assert settings["enrich_citations"] is False
+    assert settings["stackexchange_key"] == "set"
+    assert settings["reddit_client_id"] == "set"
+    assert settings["reddit_client_secret"] == "set"
+    for secret in (stack_key, reddit_id, reddit_secret):
+        assert secret not in captured.out
+        assert secret not in captured.err
+
+
 def test_info_table_marks_unset_email_as_unset(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

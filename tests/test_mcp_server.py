@@ -182,11 +182,19 @@ def test_info_reports_settings_with_secrets_redacted(settings):
 
 def test_info_never_echoes_a_configured_key(monkeypatch):
     mcp_mod._set_settings(
-        Settings(semantic_scholar_api_key="super-secret-value", openalex_api_key="also-secret")
+        Settings(
+            semantic_scholar_api_key="super-secret-value",
+            openalex_api_key="also-secret",
+            reddit_client_secret="reddit-secret-value",
+        )
     )
-    text = repr(mcp_mod._tool_info())
+    payload = mcp_mod._tool_info()
+    text = repr(payload)
     assert "super-secret-value" not in text
     assert "also-secret" not in text
+    assert "reddit-secret-value" not in text
+    assert payload["settings"]["reddit_client_secret"] is True
+    assert isinstance(payload["settings"]["enrich_citations"], bool)
 
 
 # ---------------------------------------------------------------------- #

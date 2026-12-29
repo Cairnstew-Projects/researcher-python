@@ -529,11 +529,13 @@ def _tool_info() -> dict[str, Any]:
             "max_results": settings.max_results,
             "timeout": settings.timeout,
             "retries": settings.retries,
+            "enrich_citations": settings.enrich_citations,
             # Secrets are reported set/unset only, never by value.
             "semantic_scholar_api_key": bool(settings.semantic_scholar_api_key),
             "openalex_api_key": bool(settings.openalex_api_key),
             "ncbi_api_key": bool(settings.ncbi_api_key),
             "reddit_client_id": bool(settings.reddit_client_id),
+            "reddit_client_secret": bool(settings.reddit_client_secret),
         },
         web_settings={
             "stackexchange_key": bool(settings.stackexchange_key),

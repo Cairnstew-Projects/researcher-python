@@ -111,7 +111,7 @@ equivalent module form, `python -m researcher_python` — both run the same
 python -m researcher_python sources
 python -m researcher_python sources --format json
 
-# Version, Python version and settings (API keys shown as set/unset only)
+# Version, Python version and every documented setting (secrets shown as set/unset only)
 python -m researcher_python info
 
 # Search, merged and deduplicated across sources

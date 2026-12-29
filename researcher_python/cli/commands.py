@@ -105,6 +105,9 @@ _KEY_FIELDS = (
     "semantic_scholar_api_key",
     "openalex_api_key",
     "ncbi_api_key",
+    "stackexchange_key",
+    "reddit_client_id",
+    "reddit_client_secret",
 )
 
 
@@ -223,10 +226,16 @@ def _info_payload(settings: Settings) -> dict[str, Any]:
         # `info --format json` emits null instead of an empty string.
         "email": settings.email or None,
         "output_dir": str(settings.output_dir),
+        "home": str(settings.home) if settings.home is not None else None,
+        "workspace": (
+            str(settings.workspace) if settings.workspace is not None else None
+        ),
+        "env_file": str(settings.env_file) if settings.env_file is not None else None,
         "log_level": settings.log_level,
         "max_results": settings.max_results,
         "timeout": settings.timeout,
         "retries": settings.retries,
+        "enrich_citations": settings.enrich_citations,
     }
     for field in _KEY_FIELDS:
         # Never the value — only whether it is configured.
