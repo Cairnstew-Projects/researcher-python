@@ -247,10 +247,7 @@ def _query(
             for name in names
         }
         for name in names:
-            try:
-                items, error = futures[name].result()
-            except Exception as exc:  # pragma: no cover - _citation_one never raises
-                items, error = [], SourceError(name, f"{type(exc).__name__}: {exc}", cause=exc)
+            items, error = futures[name].result()
             groups[name] = items
             result.by_source[name] = len(items)
             # Conservative: "returned at least the cap" means it may have been

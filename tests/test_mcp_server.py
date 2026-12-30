@@ -186,6 +186,7 @@ def test_info_never_echoes_a_configured_key(monkeypatch):
             semantic_scholar_api_key="super-secret-value",
             openalex_api_key="also-secret",
             reddit_client_secret="reddit-secret-value",
+            enrich_citations=False,
         )
     )
     payload = mcp_mod._tool_info()
@@ -194,7 +195,7 @@ def test_info_never_echoes_a_configured_key(monkeypatch):
     assert "also-secret" not in text
     assert "reddit-secret-value" not in text
     assert payload["settings"]["reddit_client_secret"] is True
-    assert isinstance(payload["settings"]["enrich_citations"], bool)
+    assert payload["settings"]["enrich_citations"] is False
 
 
 # ---------------------------------------------------------------------- #

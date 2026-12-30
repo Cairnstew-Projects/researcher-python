@@ -18,7 +18,7 @@ import researcher_python.cli as cli
 import researcher_python.download as download
 import researcher_python.sources as registry
 from researcher_python.cli import build_parser, main
-from researcher_python.config import Settings
+from researcher_python.config import ENV_KEYS, Settings
 from researcher_python.errors import (
     ConfigurationError,
     NotFoundError,
@@ -327,6 +327,7 @@ def test_info_json_reports_every_documented_setting(
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
     settings = payload["settings"]
+    assert set(settings) == set(ENV_KEYS.values())
     assert settings["home"] == str(home)
     assert settings["workspace"] == str(workspace)
     assert settings["env_file"] == str(env_file)
