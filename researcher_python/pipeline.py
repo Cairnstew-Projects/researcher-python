@@ -302,12 +302,7 @@ def search(
             for name in names
         }
         for name in names:
-            try:
-                papers, error, source, expansion = futures[name].result()
-            except Exception as exc:  # pragma: no cover - _search_one never raises
-                papers, error, source, expansion = [], SourceError(
-                    name, f"{type(exc).__name__}: {exc}", cause=exc
-                ), None, None
+            papers, error, source, expansion = futures[name].result()
             groups[name] = papers
             if source is not None:
                 instances[name] = source
