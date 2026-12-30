@@ -314,6 +314,19 @@ class PrescreenCriteria:
     require_title: bool = True
     rules: tuple[str, ...] | None = None
 
+    def __post_init__(self) -> None:
+        for name in ("year_from", "year_to"):
+            value = getattr(self, name)
+            if value is not None:
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise ConfigurationError(
+                        f"{name} must be an int or None, got {value!r}"
+                    )
+                if not 1000 <= value <= 2999:
+                    raise ConfigurationError(
+                        f"{name} {value} is not a plausible year"
+                    )
+
     def selected_rules(self) -> tuple[str, ...]:
         if self.rules is None:
             return DEFAULT_PRESCREEN_RULES

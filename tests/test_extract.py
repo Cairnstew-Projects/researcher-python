@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from researcher_python import extract
-from researcher_python.errors import ExportError
+from researcher_python.errors import ConfigurationError, ExportError
 
 
 class TestPageSpec:
@@ -204,6 +204,13 @@ class TestFindQuotes:
     def test_empty_pages_are_skipped(self, stub_reader) -> None:
         stub_reader(["", "agents here", ""])
         assert [q["page"] for q in extract.find_quotes("fake.pdf", terms="agents")] == [2]
+
+    def test_invalid_window_and_limit_are_rejected(self, stub_reader) -> None:
+        stub_reader(self.PAGES)
+        with pytest.raises(ConfigurationError, match="window"):
+            extract.find_quotes("fake.pdf", terms="agents", window=0)
+        with pytest.raises(ConfigurationError, match="limit"):
+            extract.find_quotes("fake.pdf", terms="agents", limit=-1)
 
 
 def _install_pypdf(monkeypatch, module) -> None:

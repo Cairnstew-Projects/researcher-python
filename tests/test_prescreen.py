@@ -73,6 +73,13 @@ def test_an_unknown_rule_is_a_configuration_error() -> None:
         prescreen([_paper("10.1/a")], PrescreenCriteria(rules=("no-such-rule",)))
 
 
+def test_an_invalid_year_bound_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="year_from"):
+        PrescreenCriteria(year_from=0)  # type: ignore[arg-type]
+    with pytest.raises(ConfigurationError, match="year_to"):
+        PrescreenCriteria(year_to="2024")  # type: ignore[arg-type]
+
+
 def test_counts_are_per_rule_and_reasons_combine() -> None:
     report = prescreen(
         [_paper("10.1/a", title="", abstract="")],

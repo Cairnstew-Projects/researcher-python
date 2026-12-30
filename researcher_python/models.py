@@ -11,13 +11,12 @@ no ``None`` surprises — dates are ISO-ish strings, counts are ``int | None``.
 
 from __future__ import annotations
 
-import math
-import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from ._coerce import as_float as _as_float, as_int as _as_int
 from .ids import arxiv_id_from_doi, normalize_doi, normalize_title
 from .work_types import normalize_work_type
 
@@ -905,52 +904,6 @@ def sort_papers(
     if mode == "title":
         return sorted(items, key=lambda p: normalize_title(p.title))
     raise ValueError(f"unknown sort {mode!r}; expected one of {', '.join(SORT_MODES)}")
-
-
-# ---------------------------------------------------------------------- #
-# Coercion helpers
-# ---------------------------------------------------------------------- #
-
-_INT_RE = re.compile(r"-?\d+")
-
-_FLOAT_RE = re.compile(r"-?\d+(?:\.\d+)?")
-
-
-def _as_float(value: Any) -> float | None:
-    """Coerce to ``float``; ``None`` for anything unparseable.
-
-    Mirrors :func:`_as_int` — used for the reader-independent ``relevance``
-    stamp, so a hand-edited or older result file degrades to "unscored"
-    instead of raising.
-    """
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        try:
-            number = float(value)
-        except OverflowError:
-            return None
-        return number if math.isfinite(number) else None
-    if isinstance(value, str):
-        match = _FLOAT_RE.search(value)
-        if match:
-            number = float(match.group())
-            return number if math.isfinite(number) else None
-    return None
-
-
-def _as_int(value: Any) -> int | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, str):
-        match = _INT_RE.search(value)
-        if match:
-            return int(match.group())
-    return None
 
 
 __all__ = [

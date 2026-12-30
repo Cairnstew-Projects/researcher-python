@@ -103,6 +103,14 @@ def test_search_params_round_trip_the_type_and_enrich_policy() -> None:
     assert loaded.enrich is False
 
 
+def test_search_params_from_dict_ignores_non_finite_numbers() -> None:
+    loaded = SearchParams.from_dict(
+        {"query": "q", "min_score": float("nan"), "round": 2.0}
+    )
+    assert loaded.min_score is None
+    assert loaded.round == 2
+
+
 # ---------------------------------------------------------------------- #
 # Creation and layout
 # ---------------------------------------------------------------------- #

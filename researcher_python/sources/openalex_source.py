@@ -62,6 +62,8 @@ _WORKS = f"{_API}/works"
 _PAGE_SIZE = 100
 #: Filter values are ``|``-joined; chunking keeps a URL comfortably short.
 _FILTER_CHUNK = 50
+#: Upper bound on records paged from one query, matching the other adapters.
+_MAX_ROWS = 1000
 _MAX_ATTEMPTS = 3
 #: Upper bound on a single ``Retry-After`` sleep (seconds).
 _MAX_BACKOFF = 30.0
@@ -425,18 +427,20 @@ class OpenAlexSource(Source):
         """Resolve one ``filter=`` expression, paging until ``want`` records."""
         collected: list[Paper] = []
         page = 1
-        while len(collected) < want:
+        cap = min(want, _MAX_ROWS)
+        while len(collected) < cap:
+            rows = min(_PAGE_SIZE, cap - len(collected))
             batch = self._works(
                 {
                     "filter": expression,
-                    "per-page": min(_PAGE_SIZE, want - len(collected)),
+                    "per-page": rows,
                     "page": page,
                 }
             )
             if not batch:
                 break
             collected.extend(parse_openalex_work(w) for w in batch)
-            if len(batch) < min(_PAGE_SIZE, want - len(collected) + len(batch)):
+            if len(batch) < rows:
                 break
             page += 1
         return collected[:want]
@@ -547,14 +551,14 @@ class OpenAlexSource(Source):
 
         collected: list[Paper] = []
         page = 1
-        while len(collected) < want:
-            batch = self._works(
-                {**params, "per-page": min(_PAGE_SIZE, want - len(collected)), "page": page}
-            )
+        cap = min(want, _MAX_ROWS)
+        while len(collected) < cap:
+            rows = min(_PAGE_SIZE, cap - len(collected))
+            batch = self._works({**params, "per-page": rows, "page": page})
             if not batch:
                 break
             collected.extend(parse_openalex_work(w) for w in batch)
-            if len(batch) < min(_PAGE_SIZE, want - len(collected) + len(batch)):
+            if len(batch) < rows:
                 break
             page += 1
         return apply_filters(collected, filters, query)[:want]

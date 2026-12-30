@@ -24,7 +24,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from .errors import ExportError, SourceUnavailableError
+from .errors import ConfigurationError, ExportError, SourceUnavailableError
 from .sources.base import require_dependency, squash_text
 
 __all__ = [
@@ -146,6 +146,22 @@ def _split_terms(terms: str | Sequence[str] | None) -> list[str]:
     return [squash_text(t).lower() for t in raw if squash_text(t)]
 
 
+def _check_window(window: int) -> int:
+    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+        raise ConfigurationError(
+            f"window must be a positive integer, got {window!r}"
+        )
+    return window
+
+
+def _check_limit(limit: int) -> int:
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        raise ConfigurationError(
+            f"limit must be a non-negative integer, got {limit!r}"
+        )
+    return limit
+
+
 def quote_snippets(
     text: str, terms: str | Sequence[str] | None = None, *, window: int = 240
 ) -> list[str]:
@@ -156,6 +172,7 @@ def quote_snippets(
     fallback).  Overlapping matches are merged, so a term appearing twice in
     one sentence yields one snippet, not two.
     """
+    _check_window(window)
     body = squash_text(text)
     if not body:
         return []
@@ -199,6 +216,8 @@ def find_quotes(
     note can cite ``p. 14`` and mean it.  ``limit`` caps the total returned,
     filled page by page, so the first pages of a report win over the appendix.
     """
+    _check_window(window)
+    _check_limit(limit)
     collected = iter_pages(path)
     selected = set(parse_page_spec(pages, len(collected)))
     needles = _split_terms(terms)
