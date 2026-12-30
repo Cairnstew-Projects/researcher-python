@@ -350,6 +350,21 @@ def test_part_file_is_removed_when_the_transfer_errors(
     assert list(tmp_path.glob("*.part")) == []
 
 
+def test_preexisting_part_symlink_is_not_followed(
+    http: dict, tmp_path: Path
+) -> None:
+    sentinel = tmp_path / "sentinel.txt"
+    sentinel.write_bytes(b"do not touch")
+    http["routes"]["example.org/direct"] = pdf_response(PDF_BYTES)
+    paper = Paper(title="Symlink", pdf_url="https://example.org/direct.pdf")
+    (tmp_path / f"{download._filename(paper)}.part").symlink_to(sentinel)
+
+    result = download_pdf(paper, tmp_path)
+
+    assert result.path.read_bytes() == PDF_BYTES
+    assert sentinel.read_bytes() == b"do not touch"
+
+
 # -- existing files --------------------------------------------------------
 
 

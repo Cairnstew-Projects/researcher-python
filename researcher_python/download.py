@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import tempfile
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -183,10 +184,10 @@ def download_pdf(
 
     failures: list[str] = []
     resolved = 0  # candidate URLs we actually obtained, across both steps
-    part = path.with_name(f"{path.name}.part")
 
     def attempt(url: str, via: str) -> DownloadResult | None:
         """Try one candidate; a failure is recorded and the next one runs."""
+        part: Path | None = None
         try:
             if not _is_fetchable_url(url):
                 failures.append(
@@ -196,6 +197,13 @@ def download_pdf(
                     )
                 )
                 return None
+            # A unique O_EXCL sibling temp file prevents a pre-planted symlink
+            # or a concurrent download of the same record from clobbering data.
+            fd, temp_name = tempfile.mkstemp(
+                dir=str(target), prefix=f"{path.name}.", suffix=".part"
+            )
+            os.close(fd)
+            part = Path(temp_name)
             if not _stream_pdf(url, part, float(settings.timeout), max_bytes):
                 failures.append(
                     redact(
@@ -205,6 +213,7 @@ def download_pdf(
                 )
                 return None
             os.replace(part, path)
+            part = None
             return DownloadResult(path=path, url=url, via=via)
         except Exception as exc:  # noqa: BLE001 - reported, then the next candidate
             failures.append(
@@ -215,7 +224,8 @@ def download_pdf(
             return None
         finally:
             # Never leave a partial file behind, even after a successful rename.
-            part.unlink(missing_ok=True)
+            if part is not None:
+                part.unlink(missing_ok=True)
 
     # 1. Whatever the adapter already put on the record.
     if paper.pdf_url:

@@ -363,3 +363,33 @@ def test_get_reports_non_json_server_error_with_its_status() -> None:
     with pytest.raises(SourceError) as excinfo:
         source._get("/search", {})
     assert "HTTP 503" in str(excinfo.value)
+
+
+def test_search_stops_at_the_page_cap_when_has_more_never_ends() -> None:
+    class _EndlessSource(WebSource):
+        name = "endless"
+        base_url = "https://example.invalid"
+        endpoint = "/search"
+        page_size = 1
+        default_interval = 0.0
+
+        def __init__(self) -> None:
+            super().__init__(Settings())
+            self.calls = 0
+
+        def query_params(self, query, sort, page, pagesize):  # noqa: ANN001
+            return {}
+
+        def parse_payload(self, payload: Any):
+            return [WebResult(source=self.name, id=str(self.calls))], True, {}
+
+        def _get(self, endpoint: str, params: Any) -> Any:
+            self.calls += 1
+            return {}
+
+    source = _EndlessSource()
+    result = source.search("q", max_results=web_base.MAX_PAGES + 10)
+
+    assert result.pages == web_base.MAX_PAGES
+    assert len(result.results) == web_base.MAX_PAGES
+    assert result.truncated is True

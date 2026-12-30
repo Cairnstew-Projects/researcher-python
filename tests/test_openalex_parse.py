@@ -327,6 +327,29 @@ def test_search_pages_at_page_size(source: OpenAlexSource) -> None:
     assert [c["page"] for c in calls] == [1, 2]
 
 
+def test_search_stops_at_the_row_cap(source: OpenAlexSource) -> None:
+    from researcher_python.sources.openalex_source import _MAX_ROWS
+
+    calls: list[dict[str, Any]] = []
+
+    def responder(url: str, params: Any) -> FakeResponse:
+        calls.append(dict(params or {}))
+        rows = int((params or {}).get("per-page", 0))
+        return FakeResponse(
+            200,
+            {
+                "results": [_minimal_work(i) for i in range(rows)],
+                "meta": {"count": 10_000},
+            },
+        )
+
+    stub(source, responder)
+    papers = source.search("query", limit=_MAX_ROWS + 500)
+
+    assert len(papers) == _MAX_ROWS
+    assert len(calls) * 100 == _MAX_ROWS
+
+
 def test_references_chunks_the_filter_expression(source: OpenAlexSource) -> None:
     """120 referenced ids must split at _FILTER_CHUNK (50) into 50/50/20."""
     from researcher_python.sources.openalex_source import _FILTER_CHUNK

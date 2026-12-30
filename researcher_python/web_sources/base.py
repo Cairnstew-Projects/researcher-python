@@ -163,6 +163,10 @@ class WebSearchResult:
 #: Upper bound on a server-supplied ``backoff``/rate-header cooldown (5 min).
 MAX_BACKOFF_SECONDS = 300.0
 
+#: Upper bound on pages fetched for one web search, even if the API keeps
+#: reporting ``has_more``.
+MAX_PAGES = 100
+
 
 class WebThrottle:
     """Minimum-interval gate plus an adaptive API-hint cooldown.
@@ -424,22 +428,26 @@ class WebSource(abc.ABC):
         page = 1
         pages = 0
         truncated = False
-        while len(collected) < want:
+        last_has_more = False
+        while len(collected) < want and pages < MAX_PAGES:
             pages += 1
             pagesize = min(self.page_size, want - len(collected))
             payload = self._get(
                 self.endpoint, self.query_params(text, order, page, pagesize)
             )
             records, has_more, meta = self.parse_payload(payload)
+            last_has_more = bool(has_more)
             if meta:
                 self.last_response_meta = meta
             collected.extend(records)
             if len(collected) >= want:
-                truncated = bool(has_more)
+                truncated = last_has_more
                 break
-            if not has_more or not records:
+            if not last_has_more or not records:
                 break
             page += 1
+        if pages >= MAX_PAGES and len(collected) < want and last_has_more:
+            truncated = True
 
         return WebSearchResult(
             source=self.name,

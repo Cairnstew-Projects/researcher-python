@@ -95,6 +95,14 @@ def parse_theme_flag(value: str) -> Theme:
     return Theme(name=name, terms=terms)
 
 
+def _theme_terms(name: object, terms: Any) -> tuple[str, ...]:
+    if isinstance(terms, str):
+        terms = [terms]
+    if not isinstance(terms, (list, tuple)):
+        raise ConfigurationError(f"theme {name!r} needs a 'terms' list")
+    return tuple(str(t) for t in terms)
+
+
 def load_themes_file(path: str | Path) -> tuple[Theme, ...]:
     target = Path(path)
     try:
@@ -109,7 +117,7 @@ def load_themes_file(path: str | Path) -> tuple[Theme, ...]:
         raw = payload.get("themes", payload)
         if isinstance(raw, Mapping):
             return tuple(
-                Theme(name=str(name), terms=tuple(str(t) for t in terms))
+                Theme(name=str(name), terms=_theme_terms(name, terms))
                 for name, terms in raw.items()
             )
         payload = raw
@@ -123,15 +131,9 @@ def load_themes_file(path: str | Path) -> tuple[Theme, ...]:
             raise ConfigurationError(
                 "each theme entry must be an object with name and terms"
             )
-        terms = item.get("terms")
-        if isinstance(terms, str):
-            terms = [terms]
-        if not isinstance(terms, (list, tuple)):
-            raise ConfigurationError(
-                f"theme {item.get('name')!r} needs a 'terms' list"
-            )
+        name = item.get("name") or ""
         themes.append(
-            Theme(name=str(item.get("name") or ""), terms=tuple(str(t) for t in terms))
+            Theme(name=str(name), terms=_theme_terms(name, item.get("terms")))
         )
     return tuple(themes)
 
