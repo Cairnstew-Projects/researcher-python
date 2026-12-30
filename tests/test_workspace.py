@@ -64,6 +64,31 @@ def ws(tmp_path: Path) -> Workspace:
     return Workspace(tmp_path / "workspace", settings=Settings())
 
 
+def test_workspace_search_resolves_now_in_the_log(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import date as real_date
+
+    import researcher_python.workspace as workspace_mod
+
+    class FixedDate(real_date):
+        @classmethod
+        def today(cls):
+            return cls(2031, 5, 1)
+
+    monkeypatch.setattr(workspace_mod, "date", FixedDate)
+    monkeypatch.setattr(
+        workspace_mod.pipeline,
+        "search",
+        lambda *args, **kwargs: PipelineResult(papers=[], by_source={"openalex": 0}),
+    )
+
+    ws.search("q", sources=["openalex"], year_to="now")
+
+    entry = json.loads((ws.path / LOG_JSONL).read_text().splitlines()[0])
+    assert entry["params"]["year_to"] == 2031
+
+
 def test_search_params_round_trip_the_type_and_enrich_policy() -> None:
     params = SearchParams(
         query="q",

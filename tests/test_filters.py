@@ -65,6 +65,22 @@ class TestValidation:
         with pytest.raises(ValueError, match="must be an int"):
             SearchFilters(year_from=True)
 
+    def test_now_upper_bound_resolves_to_the_current_year(self, monkeypatch) -> None:
+        from datetime import date as real_date
+
+        from researcher_python.sources import base
+
+        class FixedDate(real_date):
+            @classmethod
+            def today(cls):
+                return cls(2031, 5, 1)
+
+        monkeypatch.setattr(base, "date", FixedDate)
+        filters = SearchFilters(year_from=2020, year_to=" NOW ")
+        assert filters.year_to == 2031
+        assert filters.year_ok(2031) is True
+        assert filters.year_ok(2032) is False
+
 
 class TestTypePolicy:
     def test_default_drops_grants_and_standards(self) -> None:

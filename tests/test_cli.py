@@ -698,6 +698,30 @@ def test_search_exclude_type_appends_to_the_default(
     assert payload["meta"]["exclude_types"] == ["grant", "standard", "dataset"]
 
 
+def test_search_to_now_resolves_and_records_the_current_year(
+    world: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from datetime import date as real_date
+
+    from researcher_python.sources import base
+
+    class FixedDate(real_date):
+        @classmethod
+        def today(cls):
+            return cls(2031, 5, 1)
+
+    monkeypatch.setattr(base, "date", FixedDate)
+    BEHAVIOUR["alpha"] = {
+        "search_results": [make_paper(title="One", doi="10.1/1", year=2020)]
+    }
+
+    code = main(["search", "q", "--source", "alpha", "--to", "now", "--format", "json"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["meta"]["year_to"] == 2031
+
+
 def test_search_jsonl_is_one_object_per_line(
     world: None, capsys: pytest.CaptureFixture[str]
 ) -> None:

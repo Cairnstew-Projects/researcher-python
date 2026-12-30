@@ -48,7 +48,7 @@ import time
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -1059,7 +1059,7 @@ class Workspace:
         top_ratio: float | None = None,
         field: str | None = None,
         year_from: int | None = None,
-        year_to: int | None = None,
+        year_to: int | str | None = None,
         venue: str | None = None,
         author: str | None = None,
         min_citations: int | None = None,
@@ -1073,6 +1073,12 @@ class Workspace:
     ) -> WorkspaceSearch:
         """Run :func:`pipeline.search` and persist it through the workspace."""
         settings = settings if settings is not None else self.settings
+        if (
+            filters is None
+            and isinstance(year_to, str)
+            and year_to.strip().casefold() == "now"
+        ):
+            year_to = date.today().year
         started = time.perf_counter()
         result = pipeline.search(
             query,

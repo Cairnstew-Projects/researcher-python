@@ -665,7 +665,7 @@ def _tool_search(
     max_results: int = 10,
     sort: str = "relevance",
     year_from: int | None = None,
-    year_to: int | None = None,
+    year_to: int | str | None = None,
     field: str = "any",
     venue: str = "",
     author: str = "",
@@ -850,8 +850,8 @@ def _tool_search(
             for entry in result.variants
         ]
     payload["filters"] = {
-        "year_from": year_from,
-        "year_to": year_to,
+        "year_from": filters.year_from,
+        "year_to": filters.year_to,
         "field": field,
         "venue": filters.venue,
         "author": filters.author,
@@ -2291,7 +2291,7 @@ def build_server(settings: Settings | None = None, profile: str | None = None):
         max_results: int = 10,
         sort: str = "relevance",
         year_from: int | None = None,
-        year_to: int | None = None,
+        year_to: int | str | None = None,
         field: str = "any",
         venue: str = "",
         author: str = "",

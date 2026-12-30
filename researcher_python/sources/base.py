@@ -25,6 +25,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from ..config import Settings
@@ -94,7 +95,7 @@ class SearchFilters:
     """
 
     year_from: int | None = None
-    year_to: int | None = None
+    year_to: int | str | None = None
     field: str = "any"
     #: Allow-list of canonical work types (see ``work_types``).  Empty means
     #: every type; an unknown type on a record is kept, because it cannot be
@@ -120,9 +121,17 @@ class SearchFilters:
             )
         for name in ("year_from", "year_to"):
             value = getattr(self, name)
+            if (
+                name == "year_to"
+                and isinstance(value, str)
+                and value.strip().casefold() == "now"
+            ):
+                value = date.today().year
+                object.__setattr__(self, name, value)
             if value is not None:
                 if not isinstance(value, int) or isinstance(value, bool):
-                    raise ValueError(f"{name} must be an int or None, got {value!r}")
+                    allowed = "an int, 'now', or None" if name == "year_to" else "an int or None"
+                    raise ValueError(f"{name} must be {allowed}, got {value!r}")
                 if not 1000 <= value <= 2999:
                     raise ValueError(f"{name} {value} is not a plausible year")
 
