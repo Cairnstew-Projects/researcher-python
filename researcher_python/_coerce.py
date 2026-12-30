@@ -41,5 +41,8 @@ def as_int(value: Any) -> int | None:
     if isinstance(value, str):
         match = _INT_RE.search(value)
         if match:
-            return int(match.group())
+            try:
+                return int(match.group())
+            except ValueError:
+                return None
     return None
