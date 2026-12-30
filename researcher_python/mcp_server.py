@@ -850,8 +850,8 @@ def _tool_search(
             for entry in result.variants
         ]
     payload["filters"] = {
-        "year_from": year_from,
-        "year_to": year_to,
+        "year_from": filters.year_from,
+        "year_to": filters.year_to,
         "field": field,
         "venue": filters.venue,
         "author": filters.author,

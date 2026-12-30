@@ -395,6 +395,22 @@ class TestSearchFilters:
         assert payload["filters"]["year_from"] == 2019
         assert payload["filters"]["field"] == "title"
 
+    def test_now_upper_bound_is_echoed_as_the_resolved_year(self, monkeypatch) -> None:
+        from datetime import date as real_date
+
+        from researcher_python.sources import base
+
+        class FixedDate(real_date):
+            @classmethod
+            def today(cls):
+                return cls(2031, 5, 1)
+
+        monkeypatch.setattr(base, "date", FixedDate)
+        payload = mcp_mod._tool_search(
+            "agents", sources=["openalex"], year_to="now"
+        )
+        assert payload["filters"]["year_to"] == 2031
+
     def test_an_invalid_filter_is_data_not_a_crash(self) -> None:
         payload = mcp_mod._tool_search("agents", sources=["openalex"], field="keyword")
         assert payload["ok"] is False
