@@ -420,6 +420,8 @@ Each adapter pushes down whatever its own API supports (OpenAlex
 query language) and filters the rest locally, so the contract is identical even
 where the API is not. A record whose year is unknown is **kept**: dropping it
 would hide exactly the grey literature you most need to see and judge.
+`--to now` (or `year_to="now"`) resolves to the current year; the resolved
+year is what lands in the search meta and workspace log.
 
 ### Relevance scoring — making a merged search rankable
 

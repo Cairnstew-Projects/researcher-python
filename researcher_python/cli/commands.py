@@ -558,6 +558,7 @@ def cmd_search(args: argparse.Namespace, settings: Settings) -> int:
                 requested,
                 query=query_label,
                 query_plan=plan.to_dict() if plan is not None else None,
+                filters=filters,
             )
         )
         print(f"appended to search log {search_log}", file=sys.stderr)
@@ -572,6 +573,7 @@ def _search_log_entry(
     *,
     query: str | None = None,
     query_plan: dict[str, Any] | None = None,
+    filters: SearchFilters | None = None,
 ) -> dict[str, Any]:
     """Build the same log entry a workspace would, for a standalone log."""
     params = SearchParams(
@@ -581,8 +583,8 @@ def _search_log_entry(
         max_results=args.max if args.max is not None else settings.max_results,
         sort=args.sort,
         field=args.field or "any",
-        year_from=args.year_from,
-        year_to=args.year_to,
+        year_from=filters.year_from if filters is not None else args.year_from,
+        year_to=filters.year_to if filters is not None else args.year_to,
         venue=getattr(args, "venue", "") or "",
         author=getattr(args, "author", "") or "",
         min_score=args.min_score,

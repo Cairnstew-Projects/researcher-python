@@ -151,8 +151,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument("--from", dest="year_from", type=int, default=None, metavar="YEAR",
                         help="only works published in YEAR or later")
-    search.add_argument("--to", dest="year_to", type=int, default=None, metavar="YEAR",
-                        help="only works published in YEAR or earlier")
+    search.add_argument("--to", dest="year_to", type=_year_or_now, default=None, metavar="YEAR",
+                        help="only works published in YEAR or earlier ('now' means the current year)")
     search.add_argument("--field", choices=SEARCH_FIELDS, default="any",
                         help="restrict matching to a field (default: any)")
     search.add_argument("--venue", default="", metavar="TEXT",
@@ -454,6 +454,19 @@ _CITE_FORMATS = ("table", "markdown", "json", "jsonl", "harvard", "bibtex", "ris
 
 #: Formats that render a *bibliographic reference list* (no table/JSONL views).
 _BIB_FORMATS = ("harvard", "bibtex", "ris", "csl")
+
+
+def _year_or_now(value: str) -> int | str:
+    """Parse an upper year bound; ``now`` is resolved later by SearchFilters."""
+    text = value.strip()
+    if text.casefold() == "now":
+        return "now"
+    try:
+        return int(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"invalid year {value!r}; expected an integer or 'now'"
+        ) from exc
 
 
 def _citation_parser(sub, name: str, help_text: str) -> argparse.ArgumentParser:
