@@ -341,7 +341,7 @@ workspace with no log has no honest identification count.
 | `snowball` | expand a core set through references/citations, ranked by link count |
 | `prisma` | PRISMA-style flow counts from the workspace log and labels |
 | `handoff` | write a versioned research bundle for `paper-handler` (included records only) |
-| `workspace` | create / inspect / log / round / saturation / export / import a workspace |
+| `workspace` | create / inspect / log / round / saturation / export (optionally filtered by `--label`) / import a workspace |
 | `web-search` | Stack Overflow / Reddit records |
 | `extract` | PDF text, or page-anchored quotes |
 
@@ -675,6 +675,8 @@ $ python -m researcher_python workspace status research-out/cw1
 $ python -m researcher_python workspace round research-out/cw1 --next
 $ python -m researcher_python matrix --workspace research-out/cw1 --out matrix.csv
 $ python -m researcher_python bibliography --workspace research-out/cw1 --out refs.txt
+$ python -m researcher_python workspace export research-out/cw1 \
+      --out included.json --label core,general
 ```
 
 Searching into an existing workspace dedupes against prior rounds using the
