@@ -855,6 +855,14 @@ def _add_workspace_parser(sub) -> None:
     export.add_argument("path")
     export.add_argument("--out", required=True, metavar="FILE")
     export.add_argument("--format", choices=("json", "jsonl"), default="json")
+    export.add_argument(
+        "--label",
+        action="append",
+        dest="labels",
+        metavar="LABEL",
+        default=None,
+        help="only records with this triage label (repeatable or comma-separated)",
+    )
 
     sat = actions.add_parser(
         "saturation", help="round deltas and a saturation signal"

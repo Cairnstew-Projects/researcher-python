@@ -1768,13 +1768,20 @@ def cmd_workspace(args: argparse.Namespace, settings: Settings) -> int:
 
     if action == "export":
         workspace = Workspace(args.path, settings=settings, create=False)
+        labels = _parse_label_filter(getattr(args, "labels", None))
+        papers = workspace.papers
+        if labels:
+            papers = [paper for paper in papers if paper.triage_label() in labels]
         target = Path(args.out)
         if args.format == "jsonl":
-            export.to_jsonl(workspace.papers, target)
+            export.to_jsonl(papers, target)
+        elif labels:
+            meta = export.read_envelope(workspace.results_path).meta or None
+            export.to_json(papers, target, meta=meta)
         else:
             workspace.export_papers(target)
         print(
-            f"wrote {target} ({len(workspace.papers)} records)",
+            f"wrote {target} ({len(papers)} records)",
             file=sys.stderr,
         )
         return 0

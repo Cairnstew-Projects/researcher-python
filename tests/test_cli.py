@@ -1239,6 +1239,74 @@ def test_workspace_status_json_and_round_advance(
     assert "round 5" in capsys.readouterr().out
 
 
+def test_workspace_export_filters_by_label(
+    world: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from researcher_python.export import from_jsonl, read_envelope
+    from researcher_python.workspace import Workspace
+
+    ws_path = str(tmp_path / "ws")
+    BEHAVIOUR["alpha"] = {
+        "search_results": [
+            make_paper(title="Core one", doi="10.1/a"),
+            make_paper(title="Excluded one", doi="10.1/b"),
+            make_paper(title="Unreviewed one", doi="10.1/c"),
+        ]
+    }
+    assert main(["search", "q", "--source", "alpha", "--workspace", ws_path]) == 0
+    workspace = Workspace(ws_path, settings=Settings(), create=False)
+    workspace.label_many(
+        [
+            {"id": "10.1/a", "label": "core"},
+            {"id": "10.1/b", "label": "excluded", "reason": "off topic"},
+        ]
+    )
+    capsys.readouterr()
+
+    target = tmp_path / "core.json"
+    code = main(
+        [
+            "workspace", "export", ws_path, "--out", str(target),
+            "--label", "core,general",
+        ]
+    )
+    assert code == 0
+    envelope = read_envelope(target)
+    assert [p.title for p in envelope.papers] == ["Core one"]
+    assert envelope.meta.get("search_id")  # workspace provenance is kept
+    assert "1 records" in capsys.readouterr().err
+
+    jsonl_target = tmp_path / "screened.jsonl"
+    code = main(
+        [
+            "workspace", "export", ws_path, "--out", str(jsonl_target),
+            "--format", "jsonl", "--label", "core", "--label", "excluded",
+        ]
+    )
+    assert code == 0
+    assert [p.title for p in from_jsonl(jsonl_target)] == [
+        "Core one", "Excluded one",
+    ]
+
+
+def test_workspace_export_rejects_an_unknown_label(
+    world: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws_path = str(tmp_path / "ws")
+    BEHAVIOUR["alpha"] = {"search_results": [make_paper(title="One", doi="10.1/1")]}
+    assert main(["search", "q", "--source", "alpha", "--workspace", ws_path]) == 0
+    capsys.readouterr()
+
+    code = main(
+        [
+            "workspace", "export", ws_path,
+            "--out", str(tmp_path / "out.json"), "--label", "maybe",
+        ]
+    )
+    assert code == 2
+    assert "unknown triage label" in capsys.readouterr().err
+
+
 def test_workspace_log_prints_a_well_formed_table(
     world: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
