@@ -45,6 +45,7 @@ from .errors import ConfigurationError, ResearcherError, WorkspaceError
 from .models import TRIAGE_LABELS, Paper
 from .outline import OUTLINE_KINDS, render_outline
 from .prisma import render_prisma_markdown
+from .screening import DEFAULT_INCLUDED_LABELS, filter_by_labels
 from .sources.base import squash_text as _squash
 from .workspace import Workspace
 
@@ -56,7 +57,7 @@ __all__ = [
 
 #: The labels a manuscript normally includes.  ``excluded`` and ``unreviewed``
 #: are deliberately absent: a bibliography is not a search dump.
-DEFAULT_LABELS: tuple[str, ...] = ("core", "general")
+DEFAULT_LABELS: tuple[str, ...] = DEFAULT_INCLUDED_LABELS
 
 #: Bump only when the on-disk bundle shape changes incompatibly.
 HANDOFF_SCHEMA_VERSION = 1
@@ -220,7 +221,7 @@ def build_handoff(
             "Screen the set first (screen/prescreen), or pass --allow-unscreened."
         )
 
-    included = [paper for paper in papers_all if paper.triage_label() in chosen_labels]
+    included = filter_by_labels(papers_all, chosen_labels)
     if not included:
         raise ConfigurationError(
             f"no records labelled {', '.join(chosen_labels)}; screen the set first"

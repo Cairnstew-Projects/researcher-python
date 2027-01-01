@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from ._atomic import atomic_text_file
+from ._io import read_text
 from ._time import now_utc
 from .errors import ConfigurationError, ExportError
 from .models import Paper
@@ -251,8 +252,7 @@ def load_result_envelope(path: str | os.PathLike[str]) -> Envelope:
     try:
         if target.suffix.lower() == ".jsonl":
             return Envelope(papers=from_jsonl(target))
-        with open(target, encoding="utf-8") as handle:
-            text = handle.read()
+        text = read_text(target)
     except OSError as exc:
         raise ConfigurationError(f"cannot read {target}: {exc}") from exc
     except ExportError as exc:
@@ -343,8 +343,7 @@ def _atomic_text(dest: Any) -> Iterator[TextIO]:
 def _text(src: Any) -> Iterator[TextIO]:
     """Yield a readable handle, closing it only when we opened it."""
     if _is_path(src):
-        with open(Path(os.fspath(src)), encoding="utf-8") as handle:
-            yield handle
+        yield io.StringIO(read_text(Path(os.fspath(src))))
         return
 
     if not hasattr(src, "read"):

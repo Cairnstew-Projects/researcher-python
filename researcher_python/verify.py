@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import pipeline
+from ._io import read_text
 from .config import Settings
 from .errors import ConfigurationError, NotFoundError, ResearcherError
 from .export import from_jsonl, read_envelope
@@ -589,16 +590,16 @@ def load_references(path: str | Path) -> list[Reference]:
     suffix = target.suffix.lower()
     try:
         if suffix == ".bib":
-            text = target.read_text(encoding="utf-8")
+            text = read_text(target)
             return parse_bibtex(text)
         if suffix == ".ris":
-            text = target.read_text(encoding="utf-8")
+            text = read_text(target)
             return parse_ris(text)
         if suffix == ".jsonl":
             return [reference_from_paper(p) for p in from_jsonl(target)]
         if suffix == ".json":
             try:
-                payload = json.loads(target.read_text(encoding="utf-8"))
+                payload = json.loads(read_text(target))
             except json.JSONDecodeError as exc:
                 raise ConfigurationError(
                     f"invalid JSON in {target}: {exc}"

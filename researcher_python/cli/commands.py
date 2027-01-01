@@ -32,6 +32,7 @@ from .. import (
     vocabulary,
 )
 from .. import __version__
+from .._io import read_text, read_text_stream
 from .._markdown import md_cell
 from ..config import ENV_KEYS, Settings, _env_name_for
 from ..errors import (
@@ -52,6 +53,7 @@ from ..screening import (
     PrescreenCriteria,
     LabelUpdate,
     apply_updates,
+    filter_by_labels,
     prescreen,
 )
 from ..sources import DEFAULT_SOURCES, create_source, get_source_class, source_names
@@ -737,7 +739,7 @@ def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
         else:
             papers = export.load_result_file(from_file)
         if labels:
-            papers = [p for p in papers if p.triage_label() in labels]
+            papers = filter_by_labels(papers, labels)
         candidates = [
             (paper.primary_id() or paper.title or "(untitled)", paper)
             for paper in papers
@@ -914,7 +916,7 @@ def cmd_bibliography(args: argparse.Namespace, settings: Settings) -> int:
         )
 
     if labels:
-        papers = [paper for paper in papers if paper.triage_label() in labels]
+        papers = filter_by_labels(papers, labels)
 
     _emit(papers, args)
 
@@ -1124,7 +1126,7 @@ def cmd_cite(args: argparse.Namespace, settings: Settings) -> int:
     labels = _parse_label_filter(raw_labels)
     papers = _matrix_input(args, settings)
     if labels:
-        papers = [paper for paper in papers if paper.triage_label() in labels]
+        papers = filter_by_labels(papers, labels)
     entries = bib.harvard_citation_entries(papers)
     if args.format == "json":
         text = json.dumps(
@@ -1309,8 +1311,7 @@ def cmd_vocabulary(args: argparse.Namespace, settings: Settings) -> int:
                     f"unknown label {label!r}; expected one of "
                     f"{', '.join(TRIAGE_LABELS)}"
                 )
-        wanted = set(selected_labels)
-        papers = [p for p in papers if p.triage_label() in wanted]
+        papers = filter_by_labels(papers, selected_labels)
 
     reference_papers: list[Paper] = []
     if getattr(args, "references", False) and papers:
@@ -1401,7 +1402,7 @@ def _matrix_input(args: argparse.Namespace, settings: Settings) -> list[Paper]:
 def _read_batch(path: str) -> list[dict[str, Any]]:
     """Read a batch file: a JSON array/object, or one JSON object per line."""
     try:
-        text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+        text = read_text_stream(sys.stdin) if path == "-" else read_text(Path(path))
     except OSError as exc:
         raise ConfigurationError(f"cannot read {path}: {exc}") from exc
     if not text.strip():
@@ -1771,7 +1772,7 @@ def cmd_workspace(args: argparse.Namespace, settings: Settings) -> int:
         labels = _parse_label_filter(getattr(args, "labels", None))
         papers = workspace.papers
         if labels:
-            papers = [paper for paper in papers if paper.triage_label() in labels]
+            papers = filter_by_labels(papers, labels)
         target = Path(args.out)
         if args.format == "jsonl":
             export.to_jsonl(papers, target)

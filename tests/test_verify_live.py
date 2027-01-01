@@ -259,6 +259,13 @@ def test_every_happy_source_covers_the_expected_checks(world: None) -> None:
 # -- failures --------------------------------------------------------------
 
 
+def test_invalid_timeout_is_a_usage_error(world: None) -> None:
+    code, _out, err = run("--delay", "0", "--timeout", "-1")
+
+    assert code == 2
+    assert "must be greater than 0" in err
+
+
 def test_wrong_id_raising_the_wrong_exception_is_a_fail(
     monkeypatch: pytest.MonkeyPatch, world: None
 ) -> None:

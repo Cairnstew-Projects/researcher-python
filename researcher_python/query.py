@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ._io import read_text
 from .errors import ConfigurationError
 from .relevance import query_terms
 
@@ -219,7 +220,7 @@ def load_query_plan(path: str | Path) -> QueryPlan:
     """Load a :class:`QueryPlan` from a JSON file."""
     target = Path(path)
     try:
-        text = target.read_text(encoding="utf-8")
+        text = read_text(target)
     except OSError as exc:
         raise ConfigurationError(f"cannot read query plan {target}: {exc}") from exc
     try:

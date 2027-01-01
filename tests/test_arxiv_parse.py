@@ -11,7 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from researcher_python.errors import NotFoundError
+from researcher_python.config import Settings
+from researcher_python.errors import NotFoundError, SourceError
 from researcher_python.sources.arxiv_source import ArxivSource, parse_arxiv_result
 
 
@@ -169,3 +170,45 @@ def test_capabilities_match_the_documented_surface() -> None:
         False,
         True,
     )
+
+
+def test_client_requests_use_the_configured_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    import requests
+
+    seen: list[dict[str, object]] = []
+
+    def fake_request(self, method: str, url: str, **kwargs: object):  # noqa: ANN001
+        seen.append(kwargs)
+        return SimpleNamespace(status_code=200, content=b"")
+
+    monkeypatch.setattr(requests.Session, "request", fake_request)
+    source = ArxivSource(Settings(timeout=7.5))
+    source._client._session.get("https://example.com/query")
+    assert seen[0]["timeout"] == 7.5
+
+
+def test_request_timeout_is_mapped_to_a_source_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import requests
+
+    def timeout_request(self, method: str, url: str, **kwargs: object):  # noqa: ANN001
+        raise requests.Timeout("timed out")
+
+    monkeypatch.setattr(requests.Session, "request", timeout_request)
+    source = ArxivSource(Settings(timeout=1.0))
+    with pytest.raises(SourceError, match="arXiv request failed"):
+        source.search("agents", limit=1)
+
+
+def test_search_caps_the_requested_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from researcher_python.sources.arxiv_source import _MAX_ROWS
+
+    seen: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        ArxivSource,
+        "_search",
+        lambda self, **kwargs: seen.append(kwargs) or [],
+    )
+    ArxivSource().search("agents", limit=_MAX_ROWS + 500)
+    assert seen[0]["max_results"] == _MAX_ROWS

@@ -265,6 +265,45 @@ def test_entrez_urlopen_uses_the_configured_timeout() -> None:
     assert Bio.Entrez.urlopen.keywords == {"timeout": 7.5}
 
 
+def test_search_caps_the_requested_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from researcher_python.sources.pubmed_source import _MAX_ROWS
+
+    seen: list[int] = []
+    monkeypatch.setattr(
+        PubMedSource,
+        "_esearch",
+        lambda self, term, retmax: seen.append(retmax) or [],
+    )
+    PubMedSource(Settings(email="a@example.com")).search(
+        "agents", limit=_MAX_ROWS + 500
+    )
+    assert seen == [_MAX_ROWS]
+
+
+def test_linked_records_cap_the_requested_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from researcher_python.sources.pubmed_source import _MAX_ROWS
+
+    source = PubMedSource(
+        Settings(email="a@example.com", max_results=_MAX_ROWS + 500)
+    )
+    seen: list[list[str]] = []
+    monkeypatch.setattr(PubMedSource, "_require_pmid", lambda self, paper: "1")
+    monkeypatch.setattr(
+        PubMedSource,
+        "_elink",
+        lambda self, linkname, pmid: [str(i) for i in range(_MAX_ROWS + 10)],
+    )
+    monkeypatch.setattr(
+        PubMedSource,
+        "_efetch",
+        lambda self, pmids: seen.append(list(pmids)) or [],
+    )
+    source.references(Paper(title="orphan"))
+    assert len(seen[0]) == _MAX_ROWS
+
+
 @pytest.mark.parametrize(
     ("key", "hint"),
     [
