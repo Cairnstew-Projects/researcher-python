@@ -157,7 +157,7 @@ Unified Python wrapper + CLI to search/fetch scholarly papers across 5 sources (
 
 ## Session log (newest first, max ~10 lines; prune old entries)
 
-- 2027-01-01 — **docs sync**: README gains the full public API export list, missing CLI flags (themes, pre-screen rules, snowball, handoff, extract, web-search, workspace log/saturation/export), ISBN `get` wording, and explicit recent behaviour (search meta preserved by screen/prescreen, `--to now`, `workspace export --label`, complete `info` settings); `docs/research-methods.md` §11 verify row adds `.ris`; plans already landed. Docs-only; 1555 offline tests + docs guard 120 passed.
+- 2027-01-01 — **docs sync**: README gains the full public API export list, missing CLI flags (themes, pre-screen rules, snowball, handoff, extract, web-search, workspace log/saturation/export), removes the unsupported ISBN `get` claim, and states recent behaviour explicitly (search meta preserved by screen/prescreen, `--to now`, `workspace export --label`, complete `info` settings); `docs/research-methods.md` §11 verify row adds `.ris`; plans already landed. Docs-only; 1555 offline tests + docs guard 120 passed.
 
 - 2026-12-25 — **docs sync**: README corrected citations CLI status, logged `--log-level`/`RESEARCHER_LOG_LEVEL` default and validation, removed unsupported ISBN lookup claims, and added Reddit time-range validation and optional handoff outline files; opt-in opencode-ci action plans/index reflect the completed maintainer commit (manual dispatch still pending). Docs-only; 1497 offline tests + docs guard green; Nix/sandbox check not run here.
 

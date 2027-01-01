@@ -324,7 +324,7 @@ workspace with no log has no honest identification count.
 | `sources` | registered sources, capabilities and whether each builds |
 | `info` | version, Python version, settings (secrets as set/unset) |
 | `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
-| `get` | one record by DOI, arXiv id, PMID or ISBN; `--source` limits the lookup; `--format harvard/bibtex/ris/csl` renders one reference entry (`--accessed` sets the Harvard access date) |
+| `get` | one record by DOI, arXiv id or PMID; `--source` limits the lookup; `--format harvard/bibtex/ris/csl` renders one reference entry (`--accessed` sets the Harvard access date) |
 | `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`); `--output-dir`, `--overwrite`, `--source` |
 | `references` | works a paper cites (`--source`, `--get-source`, `--max`, `--order`, `--strict`) |
 | `citations` | works that cite a paper (same flags as `references`) |
