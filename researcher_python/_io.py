@@ -48,9 +48,16 @@ def read_text(
 def read_text_stream(stream: TextIO, *, max_bytes: int | None = None) -> str:
     """Read text from an open text stream, refusing inputs over ``max_bytes``."""
     limit = _checked_limit(max_bytes)
-    text = stream.read(limit + 1)
-    if len(text) > limit:
+    chunks: list[str] = []
+    total = 0
+    while total <= limit:
+        chunk = stream.read(min(65536, limit + 1))
+        if not chunk:
+            break
+        total += len(chunk.encode("utf-8"))
+        chunks.append(chunk)
+    if total > limit:
         raise OSError(
             f"input stream exceeds the maximum input size of {limit} bytes"
         )
-    return text
+    return "".join(chunks)

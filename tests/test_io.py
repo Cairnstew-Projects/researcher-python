@@ -35,6 +35,12 @@ def test_read_text_stream_rejects_an_oversized_stream() -> None:
         _io.read_text_stream(io.StringIO("1234567890"), max_bytes=9)
 
 
+def test_read_text_stream_counts_utf8_bytes() -> None:
+    with pytest.raises(OSError, match="maximum input size"):
+        _io.read_text_stream(io.StringIO("ééééé"), max_bytes=9)
+    assert _io.read_text_stream(io.StringIO("éééé"), max_bytes=8) == "éééé"
+
+
 def test_load_result_envelope_maps_the_size_limit_to_configuration_error(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
