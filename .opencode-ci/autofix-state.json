@@ -420,6 +420,15 @@
           "outcome": "pending"
         }
       ]
+    },
+    "pr-51": {
+      "attempts": [
+        {
+          "issue": 51,
+          "at": "2027-01-01T03:52:23.603894463Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -916,6 +925,12 @@
       "at": "2027-01-01T03:51:56.922630725Z",
       "sha": "0b75b7db29cbac673836cc221bdeb29fd8f27d5f",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-51",
+      "issue": 51,
+      "at": "2027-01-01T03:52:23.603894463Z"
     }
   ]
 }
