@@ -406,7 +406,9 @@
         {
           "issue": 49,
           "at": "2027-01-01T03:47:59.742284908Z",
-          "outcome": "pending"
+          "outcome": "merged",
+          "sha": "0b75b7db29cbac673836cc221bdeb29fd8f27d5f",
+          "ci": "green"
         }
       ]
     },
@@ -906,6 +908,14 @@
       "fingerprint": "pr-50",
       "issue": 50,
       "at": "2027-01-01T03:48:10.334221003Z"
+    },
+    {
+      "type": "merge",
+      "fingerprint": "pr-49",
+      "issue": 49,
+      "at": "2027-01-01T03:51:56.922630725Z",
+      "sha": "0b75b7db29cbac673836cc221bdeb29fd8f27d5f",
+      "ci": "green"
     }
   ]
 }
