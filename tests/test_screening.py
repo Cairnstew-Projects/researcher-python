@@ -91,6 +91,18 @@ def test_unmatched_ids_are_reported_not_silently_ignored() -> None:
     assert outcome.unmatched == ["10.1/typo"]
 
 
+def test_a_partially_matched_group_update_reports_the_missing_ids() -> None:
+    paper = _paper("10.1/a")
+    outcome = apply_updates(
+        [paper],
+        [{"ids": ["10.1/a", "10.1/typo"], "label": "core"}],
+    )
+    assert outcome.labelled == 1
+    assert paper.triage_label() == "core"
+    assert outcome.updated == ["10.1/a"]
+    assert outcome.unmatched == ["10.1/typo"]
+
+
 def test_an_invalid_label_refuses_the_whole_batch_by_default() -> None:
     papers = [_paper("10.1/a")]
     with pytest.raises(ConfigurationError, match="update 1"):
