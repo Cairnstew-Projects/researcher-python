@@ -4,10 +4,10 @@
 
 ## Resume here
 
-**Current step:** documentation synced with current code: README refreshed for `--log-level`/`RESEARCHER_LOG_LEVEL`, Reddit time-range validation, handoff outlines, citations CLI wording and opt-in action-plan statuses, with unsupported ISBN lookup claims removed; `docs/research-methods.md` needed no mapping change; 1497 offline tests + docs guard green.
+**Current step:** documentation synced with current code: README documents the full public API surface (`REQUIRED_EXPORTS` / `__all__`), CLI flags for themes, pre-screen rules, snowball, handoff, extract, web-search and workspace log/saturation/export, plus recent meta-preservation, `--to now`, `workspace export --label` and info-settings drift; `docs/research-methods.md` verify mapping now includes `.ris`; `docs/plans/` already reflected landed status; 1555 offline tests + docs guard 120 passed.
 **Next action:** run `just ci` / the sandbox build when a Nix dev shell is available, then commit the docs diff.
 **Blocked on:** nothing.
-**Just done:** docs sync (README, action-plan statuses, PROGRESS). **Previous:** docs sync (README, research-methods mapping, plan statuses, PROGRESS). **Previous:** the ten docs/plans features (concept queries, venue/author scoping, vocabulary, saturation, verify, templates, themes, composition, age-adjusted citations, cite/outlines) plus the `report(kind="verify")` and Markdown citation-format candidates. **Previous:** the MCP pin (D41). **Previous:** the handoff bundle (D39). **Previous:** the recall benchmark (D38).
+**Just done:** docs sync (README, research-methods verify mapping, PROGRESS). **Previous:** docs sync (README, action-plan statuses, PROGRESS). **Previous:** docs sync (README, research-methods mapping, plan statuses, PROGRESS). **Previous:** the ten docs/plans features (concept queries, venue/author scoping, vocabulary, saturation, verify, templates, themes, composition, age-adjusted citations, cite/outlines) plus the `report(kind="verify")` and Markdown citation-format candidates. **Previous:** the MCP pin (D41). **Previous:** the handoff bundle (D39). **Previous:** the recall benchmark (D38).
 
 ### Remaining manual steps
 
@@ -156,6 +156,8 @@ Unified Python wrapper + CLI to search/fetch scholarly papers across 5 sources (
 - The Nix sandbox has **no `git`**, so any test shelling out to git must `pytest.skip` when `shutil.which("git")` is `None` — `nix build` is a real gate here, not a formality. Also beware `nix build`'s exit code can still look green on a cached drv: read the `checkPhase` output, don't trust "it printed a drv path".
 
 ## Session log (newest first, max ~10 lines; prune old entries)
+
+- 2027-01-01 — **docs sync**: README gains the full public API export list, missing CLI flags (themes, pre-screen rules, snowball, handoff, extract, web-search, workspace log/saturation/export), ISBN `get` wording, and explicit recent behaviour (search meta preserved by screen/prescreen, `--to now`, `workspace export --label`, complete `info` settings); `docs/research-methods.md` §11 verify row adds `.ris`; plans already landed. Docs-only; 1555 offline tests + docs guard 120 passed.
 
 - 2026-12-25 — **docs sync**: README corrected citations CLI status, logged `--log-level`/`RESEARCHER_LOG_LEVEL` default and validation, removed unsupported ISBN lookup claims, and added Reddit time-range validation and optional handoff outline files; opt-in opencode-ci action plans/index reflect the completed maintainer commit (manual dispatch still pending). Docs-only; 1497 offline tests + docs guard green; Nix/sandbox check not run here.
 

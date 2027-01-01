@@ -296,7 +296,7 @@ reports invalid ones. Unmatched ids are reported, never silently ignored.
 `python -m researcher_python label ...` is the compatibility alias and behaves
 exactly like `screen`. A `.jsonl` result file stays JSONL when `screen` or
 `prescreen --apply` writes it back; any other target keeps its versioned JSON
-envelope and meta.
+envelope and its search meta.
 
 `prescreen` evaluates a fixed, ordered rule set — no title, no abstract, a
 work type in `grant`/`standard`/`dataset`, and a year outside `--year-from`/
@@ -324,26 +324,26 @@ workspace with no log has no honest identification count.
 | `sources` | registered sources, capabilities and whether each builds |
 | `info` | version, Python version, settings (secrets as set/unset) |
 | `search` | merged, deduped search (free-text or concept-group via `--concept`/`--query-file`); `--from`/`--to`/`--field`/`--venue`/`--author` narrow it, `--sort score`/`age-adjusted`, `--top-ratio`/`--min-score`/`--min-citations`/`--min-citations-per-year` rank and filter it, `--workspace DIR` persists it, `--search-log` writes a standalone log |
-| `get` | one record by DOI, arXiv id or PMID; `--format harvard/bibtex/ris/csl` renders one reference entry |
-| `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`) |
-| `references` | works a paper cites |
-| `citations` | works that cite a paper |
-| `bibliography` | reference list from ids, a query, or `--from-file`; `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
-| `cite` | in-text Harvard citations keyed by id / cite key (same map as handoff); `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
-| `matrix` | the Literature Matrix (CSV or Markdown) |
-| `synthesis` | the Synthesis Matrix: `--style cross-tab` (dimension × screening, default) or `--style themes` (theme × source + synthesis column) |
-| `summary` | screening counts per triage label; `--by category,type,venue,year,access,label` adds composition buckets/percentages |
-| `vocabulary` | next-round keyword candidates mined from the selected/core set |
-| `verify` | resolve and verify references against the sources (`.bib`/`.ris`/`.json`/`.jsonl`, including CSL-JSON exports, or ids) |
-| `screen` | screen records: set labels / notes, one or a batch (`label` is an alias) |
+| `get` | one record by DOI, arXiv id, PMID or ISBN; `--source` limits the lookup; `--format harvard/bibtex/ris/csl` renders one reference entry (`--accessed` sets the Harvard access date) |
+| `download` | fetch open-access PDFs for identifiers or for a saved/workspaced set (`--from-file`/`--workspace`, `--label`); `--output-dir`, `--overwrite`, `--source` |
+| `references` | works a paper cites (`--source`, `--get-source`, `--max`, `--order`, `--strict`) |
+| `citations` | works that cite a paper (same flags as `references`) |
+| `bibliography` | reference list from ids, a query (`--query`), or `--from-file`; `--source`, `--get-source`, `--max`, `--accessed`; `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
+| `cite` | in-text Harvard citations keyed by id / cite key (same map as handoff; `--style harvard`); `--query`/`--from-file`/`--workspace`; `--label A,B` filters a saved/workspaced set to screening labels (repeatable or comma-separated) |
+| `matrix` | the Literature Matrix (CSV or Markdown); `--columns`, `--require-screening` |
+| `synthesis` | the Synthesis Matrix: `--style cross-tab` (dimension × screening, default) or `--style themes` (theme × source + synthesis column); `--dimension`, `--theme NAME=TERM1,TERM2`, `--themes-file FILE`, `--min-theme-papers N`, `--top-themes N`, `--labels`, `--all`, `--require-screening` |
+| `summary` | screening counts per triage label; `--by category,type,venue,year,access,label` adds composition buckets/percentages; `--top N` caps venue/type buckets |
+| `vocabulary` | next-round keyword candidates mined from the selected/core set; `--label`, `--all`, `--references`, `--top N` |
+| `verify` | resolve and verify references against the sources (`.bib`/`.ris`/`.json`/`.jsonl`, including CSL-JSON exports, or ids); `--source`, `--fail-on none\|mismatch\|unverified` |
+| `screen` | screen records: set labels / notes, one or a batch (`label` is an alias); `--set`, `--reason`, `--note`, `--id`, `--batch`, `--lenient`, `--out` |
 | `label` | alias of `screen` (the stored field is still called `label`) |
-| `prescreen` | flag obvious exclusions by rule; report by default, `--apply` writes them |
-| `snowball` | expand a core set through references/citations, ranked by link count |
+| `prescreen` | flag obvious exclusions by rule; report by default, `--apply` writes them; `--year-from`/`--year-to`, `--rules`, `--exclude-types`, `--allow-no-abstract`, `--allow-no-title`, `--limit N` |
+| `snowball` | expand a core set through references/citations (`--workspace`, `--direction`, `--id`, `--core-label`, `--min-links`, `--limit`, `--max-results`, `--no-persist`), ranked by link count |
 | `prisma` | PRISMA-style flow counts from the workspace log and labels |
-| `handoff` | write a versioned research bundle for `paper-handler` (included records only) |
-| `workspace` | create / inspect / log / round / saturation / export (optionally filtered by `--label`) / import a workspace |
-| `web-search` | Stack Overflow / Reddit records |
-| `extract` | PDF text, or page-anchored quotes |
+| `handoff` | write a versioned research bundle for `paper-handler` (included records only); `--labels`, `--allow-unscreened`, `--no-prisma`, `--outline`, `--force` |
+| `workspace` | create / inspect / log (`--format md\|jsonl\|json`, `--round`) / round (`--next` or `--set N`) / saturation (`--threshold`) / export (optionally filtered by `--label`) / import a workspace |
+| `web-search` | Stack Overflow / Reddit records (`--source`, `--site`, `--subreddit`, `--time`, `--max`, `--sort`, `--format`, `--accessed`) |
+| `extract` | PDF text, or page-anchored quotes (`--pages`, `--quotes`, `--terms`, `--window`, `--limit`); `--template` with `--from-file`/`--id` and `--force` |
 
 ```bash
 python -m researcher_python references 1706.03762 --max 20 --order year
@@ -393,6 +393,73 @@ for a stream of `Paper.to_dict()` objects.
 
 To query a source directly, build it from the registry:
 `rp.create_source("arxiv", rp.load_settings())`.
+
+### Public API exports
+
+`researcher_python.__all__` is the public surface; the names are grouped here
+by area:
+
+- **Records, configuration, work types, export:** `__version__`, `Author`,
+  `Paper`, `PaperIndex`, `PaperVersion`, `MergeOutcome`, `dedupe`, `merge`,
+  `merge_sets`, `sort_papers`, `citations_per_year`, `AGE_EXPONENT`,
+  `ENV_KEYS`, `Settings`, `load_settings`, `TRIAGE_LABELS`, `SORT_MODES`,
+  `SEARCH_FIELDS`, `CANONICAL_WORK_TYPES`, `DEFAULT_SEARCH_EXCLUDE_TYPES`,
+  `DEFAULT_EXCLUDED_TYPES`, `normalize_work_type`, `resolve_types`,
+  `BIBLIOGRAPHY_SOURCE_TYPES`, `bibliography_source_type`, `SCHEMA_VERSION`,
+  `Envelope`, `from_json`, `from_jsonl`, `read_envelope`, `to_json`,
+  `to_jsonl`.
+- **Pipeline, sources, citations, downloads, snowballing:** `search`, `get`,
+  `PipelineResult`, `DEFAULT_SOURCES`, `create_source`, `get_source_class`,
+  `source_names`, `SearchFilters`, `CitationResult`, `CITATION_SOURCES`,
+  `CITATION_SORT_MODES`, `references`, `citations`, `sort_citations`,
+  `DownloadResult`, `download_pdf`, `snowball_expand`, `DIRECTIONS`,
+  `Candidate`, `SnowballResult`, `normalize_direction`.
+- **Screening, PRISMA, handoff, workspace:** `apply_updates`, `prescreen`,
+  `PrescreenCriteria`, `PrescreenReport`, `PrescreenHit`,
+  `DEFAULT_PRESCREEN_RULES`, `LabelUpdate`, `UpdateOutcome`, `index_papers`,
+  `prisma_report`, `render_prisma_markdown`, `DEFAULT_LABELS`,
+  `HANDOFF_SCHEMA_VERSION`, `build_handoff`, `Workspace`, `WorkspaceError`,
+  `WorkspaceSearch`, `SearchParams`, `SearchLog`, `LOG_JSONL`, `LOG_MD`,
+  `META_FILE`, `RESULTS_FILE`, `WORKSPACE_SCHEMA_VERSION`, `import_workspace`,
+  `log_entry_for`, `parse_legacy_log`, `render_log_markdown`,
+  `resolve_workspace_path`.
+- **Formats, matrices, relevance:** `bibtex_entry`, `bibtex_key`,
+  `bibtex_key_map`, `bibtex_pairs`, `csl_item`, `render_bibtex`,
+  `render_csl_json`, `render_ris`, `ris_entry`, `to_bibtex`, `to_csl_json`,
+  `to_ris`, `harvard_author_sort_key`, `harvard_citation`,
+  `harvard_citation_entries`, `harvard_citation_map`, `harvard_entry`,
+  `render_harvard`, `to_harvard`, `LITERATURE_COLUMNS`, `column_names`,
+  `matrix_row`, `matrix_rows`, `render_matrix_csv`, `render_matrix_markdown`,
+  `render_synthesis_csv`, `render_synthesis_markdown`, `screen_summary`,
+  `screening_report`, `synthesis_matrix`, `to_matrix_csv`, `to_matrix_markdown`,
+  `to_synthesis_csv`, `to_synthesis_markdown`, `COMPOSITION_DIMENSIONS`,
+  `composition_report`, `render_composition_markdown`, `DEFAULT_MIN_SCORE`,
+  `DEFAULT_TOP_RATIO`, `filter_by_score`, `query_terms`, `score_paper`,
+  `score_papers`.
+- **Concept queries, vocabulary, saturation, themes, verification, extraction,
+  outlines:** `Concept`, `QueryPlan`, `boolean_query`, `flatten_terms`,
+  `load_query_plan`, `parse_concept_flag`, `query_variants`,
+  `DEFAULT_TOP_TERMS`, `VocabularyReport`, `VocabularyTerm`, `mine_vocabulary`,
+  `DEFAULT_NEW_RATIO_THRESHOLD`, `RoundSummary`, `SaturationReport`,
+  `render_saturation_markdown`, `round_summaries`, `saturation_report`,
+  `DEFAULT_DERIVED_THEMES`, `DEFAULT_MIN_THEME_PAPERS`, `Theme`,
+  `ThemedSynthesis`, `derive_themes`, `load_themes_file`, `match_theme`,
+  `parse_theme_flag`, `render_themed_csv`, `render_themed_markdown`,
+  `themed_synthesis`, `Mismatch`, `Reference`, `VerificationOutcome`,
+  `VerificationReport`, `STATUSES`, `compare_reference`, `load_references`,
+  `parse_bibtex`, `parse_ris`, `reference_from_identifier`,
+  `reference_from_paper`, `resolve_reference`, `verify_reference`,
+  `verify_references`, `extract_text`, `find_quotes`, `quote_snippets`,
+  `EXTRACTION_SECTIONS`, `render_extraction_template`, `OUTLINE_KINDS`,
+  `render_outline`.
+- **Web sources and errors:** `DEFAULT_WEB_SOURCES`, `WEB_SOURCES`,
+  `WebResult`, `WebSearchResult`, `WebSource`, `create_web_source`,
+  `render_web_bibtex`, `render_web_csl_json`, `render_web_ris`,
+  `web_bibtex_entry`, `web_bibtex_key`, `web_csl_item`, `web_search`,
+  `web_source_names`, `web_to_bibtex`, `web_to_csl_json`, `web_to_ris`,
+  `ResearcherError`, `ConfigurationError`, `SourceUnavailableError`,
+  `SourceError`, `NotFoundError`, `RateLimitError`, `DownloadError`,
+  `NoPdfError`, `ExportError`, `UnsupportedOperation`, `WorkspaceError`.
 
 ### Narrowing a search
 
@@ -679,6 +746,12 @@ $ python -m researcher_python workspace export research-out/cw1 \
       --out included.json --label core,general
 ```
 
+`workspace export --label` filters the exported records by screening label
+(repeatable or comma-separated) and keeps the workspace meta in JSON exports;
+`workspace log --format md|jsonl|json --round N` prints the provenance log, and
+`workspace saturation --threshold R` sets the heuristic threshold (default
+`0.05`).
+
 Searching into an existing workspace dedupes against prior rounds using the
 same id/title+year rules as a single search, and reports `N new, M already
 seen (K screened)`. A record already labelled `core`/`general`/`excluded` keeps
@@ -731,7 +804,9 @@ By default only `core` and `general` records are included; `excluded` and
 `unreviewed` never reach the bibliography. `--labels` changes the set. An
 unscreened workspace is refused unless `--allow-unscreened` is passed, because
 a manuscript built from a search dump is not a screened paper. `--outline`
-adds a literature-review or proposal outline (`both` writes one of each). The
+adds a literature-review or proposal outline (`both` writes one of each);
+`--no-prisma` omits `prisma.md`, and `--force` overwrites an existing bundle.
+The
 bibliography and `citation-map.json` come from the same key-assignment pass, so
 a collision suffix cannot differ between them.
 
