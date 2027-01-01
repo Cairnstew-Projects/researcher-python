@@ -16,7 +16,7 @@ from researcher_python.config import Settings
 from researcher_python.errors import ConfigurationError
 from researcher_python.models import Paper
 from researcher_python.pipeline import PipelineResult
-from researcher_python.screening import LabelUpdate, apply_updates
+from researcher_python.screening import LabelUpdate, apply_updates, filter_by_labels
 from researcher_python.workspace import META_FILE, SearchParams, Workspace
 
 
@@ -139,6 +139,21 @@ def test_label_update_dataclass_accepts_a_mapping() -> None:
     update = LabelUpdate.from_dict({"ids": "10.1/a", "set_label": "core"})
     assert update.ids == ("10.1/a",)
     assert update.label == "core"
+
+
+def test_all_flag_must_be_a_boolean() -> None:
+    with pytest.raises(ConfigurationError, match="must be a boolean"):
+        LabelUpdate.from_dict(
+            {"id": "10.1/a", "label": "core", "all": "false"}
+        )
+
+
+def test_filter_by_labels_keeps_only_selected_triage_labels() -> None:
+    core = _paper("10.1/a").label_as("core")
+    excluded = _paper("10.1/b").label_as("excluded", "off topic")
+    unreviewed = _paper("10.1/c")
+    kept = filter_by_labels([core, excluded, unreviewed], ("core", "general"))
+    assert [paper.doi for paper in kept] == ["10.1/a"]
 
 
 def test_workspace_label_many_writes_meta_and_summary(tmp_path) -> None:

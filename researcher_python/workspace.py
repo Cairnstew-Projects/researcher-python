@@ -57,6 +57,7 @@ from . import export, pipeline
 from . import __version__
 from ._atomic import atomic_write_json, atomic_write_text
 from ._coerce import as_float as _as_float, as_int as _as_int
+from ._io import read_text
 from ._time import now_utc
 from .config import Settings, load_settings
 from .errors import ConfigurationError, ResearcherError, SourceError, WorkspaceError
@@ -385,7 +386,7 @@ def import_workspace(
     if log_file is not None:
         log_path = Path(log_file)
         try:
-            text = log_path.read_text(encoding="utf-8")
+            text = read_text(log_path)
         except OSError as exc:
             raise ConfigurationError(f"cannot read {log_path}: {exc}") from exc
         entries = parse_legacy_log(text)

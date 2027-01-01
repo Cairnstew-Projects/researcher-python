@@ -30,6 +30,7 @@ from .base import (
     apply_filters,
     require_dependency,
     resolve_limit,
+    resolve_timeout,
     squash_text,
 )
 
@@ -37,6 +38,8 @@ __all__ = ["ArxivSource", "parse_arxiv_result"]
 
 #: arXiv caps ``max_results`` per page and its client pages internally.
 _DEFAULT_PAGE_SIZE = 100
+#: Upper bound on records paged from one query, matching the other adapters.
+_MAX_ROWS = 1000
 
 
 def parse_arxiv_result(result: Any) -> Paper:
@@ -126,12 +129,15 @@ class ArxivSource(Source):
         self,
         settings: Settings | None = None,
         *,
+        timeout: float | None = None,
         page_size: int = _DEFAULT_PAGE_SIZE,
         delay_seconds: float = 3.0,
         **_: object,
     ) -> None:
         super().__init__(settings)
         self._arxiv = require_dependency("arxiv", self.name)
+        self._requests = require_dependency("requests", self.name)
+        self._timeout = resolve_timeout(self.settings, timeout)
         self._page_size = max(1, min(int(page_size), _DEFAULT_PAGE_SIZE))
         # arXiv's stated policy is 3s between requests; the client honours it.
         self._client = self._arxiv.Client(
@@ -139,6 +145,17 @@ class ArxivSource(Source):
             delay_seconds=float(delay_seconds),
             num_retries=3,
         )
+        # arxiv.Client has no timeout argument and calls requests without one;
+        # bind the configured timeout on its session so a stalled connection
+        # cannot hang a search indefinitely.
+        session = self._client._session
+        original_request = session.request
+
+        def request(method: str, url: str, **kwargs: Any) -> Any:
+            kwargs.setdefault("timeout", self._timeout)
+            return original_request(method, url, **kwargs)
+
+        session.request = request
 
     @property
     def default_interval(self) -> float:
@@ -159,7 +176,7 @@ class ArxivSource(Source):
         )
         try:
             return list(self._client.results(search))
-        except self._arxiv.ArxivError as exc:
+        except (self._arxiv.ArxivError, self._requests.RequestException) as exc:
             message = redact(
                 f"arXiv request failed: {exc}", *self.settings.secret_values()
             )
@@ -185,7 +202,8 @@ class ArxivSource(Source):
         if filters is not None and filters.author:
             author = filters.author.replace('"', " ")
             text = f'{text} AND au:"{author}"'
-        papers = [parse_arxiv_result(r) for r in self._search(query=text, max_results=want)]
+        cap = min(want, _MAX_ROWS)
+        papers = [parse_arxiv_result(r) for r in self._search(query=text, max_results=cap)]
         return apply_filters(papers, filters, query)[:want]
 
     def get(self, key: str) -> Paper:

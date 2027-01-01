@@ -36,6 +36,7 @@ from .work_types import normalize_work_type
 
 __all__ = [
     "DEFAULT_EXCLUDED_TYPES",
+    "DEFAULT_INCLUDED_LABELS",
     "DEFAULT_PRESCREEN_RULES",
     "LabelUpdate",
     "PrescreenCriteria",
@@ -43,9 +44,13 @@ __all__ = [
     "PrescreenReport",
     "UpdateOutcome",
     "apply_updates",
+    "filter_by_labels",
     "index_papers",
     "prescreen",
 ]
+
+#: Labels a manuscript normally includes; shared by handoff and themed synthesis.
+DEFAULT_INCLUDED_LABELS: tuple[str, ...] = ("core", "general")
 
 
 # ---------------------------------------------------------------------- #
@@ -101,6 +106,14 @@ def index_papers(papers: Iterable[Paper]) -> dict[str, list[Paper]]:
     return index
 
 
+def filter_by_labels(
+    papers: Iterable[Paper], labels: Iterable[str]
+) -> list[Paper]:
+    """Keep only records whose triage label is in ``labels``, preserving order."""
+    allowed = set(labels)
+    return [paper for paper in papers if paper.triage_label() in allowed]
+
+
 # ---------------------------------------------------------------------- #
 # Batch labels
 # ---------------------------------------------------------------------- #
@@ -152,13 +165,20 @@ class LabelUpdate:
             ids = ()
         raw_id = data.get("id", data.get("identifier", data.get("doi")))
         raw_label = data.get("label", data.get("set_label"))
+        raw_all = [data[key] for key in ("all", "all_records") if key in data]
+        invalid_all = [value for value in raw_all if not isinstance(value, bool)]
+        if invalid_all:
+            raise ConfigurationError(
+                "'all'/'all_records' must be a boolean, got "
+                f"{invalid_all[0]!r}"
+            )
         return cls(
             id=str(raw_id) if raw_id is not None else None,
             ids=ids,
             label=str(raw_label) if raw_label is not None else None,
             reason=str(data.get("reason") or ""),
             note=str(data.get("note") or ""),
-            all_records=bool(data.get("all") or data.get("all_records") or False),
+            all_records=any(raw_all),
         )
 
     def validate(self) -> str | None:

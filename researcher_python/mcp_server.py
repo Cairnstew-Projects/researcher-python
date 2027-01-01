@@ -53,7 +53,12 @@ from .query import (
     parse_concept_flag,
     query_variants,
 )
-from .screening import LabelUpdate, PrescreenCriteria, apply_updates
+from .screening import (
+    LabelUpdate,
+    PrescreenCriteria,
+    apply_updates,
+    filter_by_labels,
+)
 from .sources.base import SEARCH_FIELDS, SearchFilters
 from .sources import DEFAULT_SOURCES, source_names
 from .web_sources import web_source_names
@@ -1142,7 +1147,7 @@ def _tool_vocabulary(
                 f"{', '.join(TRIAGE_LABELS)}"
             )
         )
-    selected_papers = [p for p in papers if p.triage_label() in set(selected)]
+    selected_papers = filter_by_labels(papers, selected)
     reference_papers: list[Paper] = []
     reference_errors: list[str] = []
     if references:
@@ -2094,8 +2099,7 @@ def _tool_bibliography(
         return _fail(exc)
 
     if labels:
-        allowed = set(labels)
-        papers = [paper for paper in papers if paper.triage_label() in allowed]
+        papers = filter_by_labels(papers, labels)
 
     if in_text:
         if format != "harvard":

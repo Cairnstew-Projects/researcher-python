@@ -57,6 +57,8 @@ __all__ = ["PubMedSource", "map_entrez_error", "parse_pubmed_article"]
 #: NCBI: 3 requests/s keyless, 10 requests/s with ``RESEARCHER_NCBI_API_KEY``.
 _KEYLESS_INTERVAL = 1.0 / 3.0
 _KEYED_INTERVAL = 0.1
+#: Upper bound on records requested from one query, matching the other adapters.
+_MAX_ROWS = 1000
 
 _MONTHS = {
     "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
@@ -453,7 +455,7 @@ class PubMedSource(Source):
             high = f"{filters.year_to:04d}" if filters.year_to else "3000"
             term = f"({term}) AND {low}:{high}[dp]"
 
-        papers = self._efetch(self._esearch(term, want))
+        papers = self._efetch(self._esearch(term, min(want, _MAX_ROWS)))
         return apply_filters(papers, filters, query)[:want]
 
     def get(self, key: str) -> Paper:
@@ -484,5 +486,6 @@ class PubMedSource(Source):
 
     def _linked(self, paper: Paper, linkname: str) -> list[Paper]:
         pmid = self._require_pmid(paper)
-        linked = self._elink(linkname, pmid)[: max(0, int(self.settings.max_results))]
+        cap = min(max(0, int(self.settings.max_results)), _MAX_ROWS)
+        linked = self._elink(linkname, pmid)[:cap]
         return self._efetch(linked)

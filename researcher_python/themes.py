@@ -25,11 +25,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ._io import read_text
 from ._markdown import md_cell
 from .errors import ConfigurationError
 from .format import bibtex_pairs
 from .matrix import _csv_cell
 from .models import TRIAGE_LABELS, Paper
+from .screening import DEFAULT_INCLUDED_LABELS, filter_by_labels
 from .sources.base import squash_text
 
 __all__ = [
@@ -106,7 +108,7 @@ def _theme_terms(name: object, terms: Any) -> tuple[str, ...]:
 def load_themes_file(path: str | Path) -> tuple[Theme, ...]:
     target = Path(path)
     try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
+        payload = json.loads(read_text(target))
     except OSError as exc:
         raise ConfigurationError(f"cannot read themes file {target}: {exc}") from exc
     except json.JSONDecodeError as exc:
@@ -238,7 +240,7 @@ class ThemedSynthesis:
 
 def _label_tuple(labels: Sequence[str] | None) -> tuple[str, ...]:
     if labels is None:
-        return ("core", "general")
+        return DEFAULT_INCLUDED_LABELS
     chosen = tuple(str(label) for label in labels)
     unknown = [label for label in chosen if label not in TRIAGE_LABELS]
     if unknown:
@@ -265,9 +267,7 @@ def themed_synthesis(
 
     matrix_mod._gate(all_papers, require_screening)
     chosen_labels = _label_tuple(labels)
-    included = [
-        paper for paper in all_papers if paper.triage_label() in chosen_labels
-    ]
+    included = filter_by_labels(all_papers, chosen_labels)
     if not included:
         raise ConfigurationError(
             f"no records labelled {', '.join(chosen_labels)}; screen the set first"

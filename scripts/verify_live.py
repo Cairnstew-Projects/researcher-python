@@ -500,9 +500,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(planned)} checks planned")
         return 0
 
-    settings = load_settings()
-    if args.timeout is not None:
-        settings = replace(settings, timeout=args.timeout)
+    try:
+        settings = load_settings()
+        if args.timeout is not None:
+            settings = replace(settings, timeout=args.timeout)
+    except ConfigurationError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
 
     rows = run(names, settings, delay=args.delay)
     if args.format == "json":
