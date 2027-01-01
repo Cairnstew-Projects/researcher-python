@@ -409,6 +409,15 @@
           "outcome": "pending"
         }
       ]
+    },
+    "pr-50": {
+      "attempts": [
+        {
+          "issue": 50,
+          "at": "2027-01-01T03:48:10.334221003Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -891,6 +900,12 @@
       "fingerprint": "pr-49",
       "issue": 49,
       "at": "2027-01-01T03:47:59.742284908Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-50",
+      "issue": 50,
+      "at": "2027-01-01T03:48:10.334221003Z"
     }
   ]
 }
