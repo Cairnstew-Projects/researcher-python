@@ -242,10 +242,16 @@ def apply_updates(
 
     touched: set[int] = set()
     for _, update in prepared:
-        matched: list[Paper] = list(items) if update.all_records else []
-        if not update.all_records:
+        matched: list[Paper] = []
+        resolved: list[tuple[str, bool]] = []
+        if update.all_records:
+            matched = list(items)
+            resolved = [(identifier, True) for identifier in update.identifiers()]
+        else:
             for identifier in update.identifiers():
-                matched.extend(index.get(identifier, ()))
+                records = index.get(identifier, ())
+                resolved.append((identifier, bool(records)))
+                matched.extend(records)
         # A record can be addressed twice (say by DOI and title) in one batch;
         # apply it once so the count is records, not keys.
         seen: set[int] = set()
@@ -260,14 +266,13 @@ def apply_updates(
             if update.note:
                 paper.note(update.note)
             touched.add(id(paper))
-        if not matched and not update.all_records:
-            for identifier in update.identifiers():
+        for identifier, found in resolved:
+            if not found:
                 if identifier not in outcome.unmatched:
                     outcome.unmatched.append(identifier)
-        else:
-            for identifier in update.identifiers():
-                if identifier not in outcome.updated:
-                    outcome.updated.append(identifier)
+            elif identifier not in outcome.updated:
+                outcome.updated.append(identifier)
+        outcome.labelled = len(touched)
 
     # ``labelled`` counts records, not updates: two entries for one paper are
     # one screening decision (the later one wins).
