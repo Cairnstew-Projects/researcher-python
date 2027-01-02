@@ -1510,14 +1510,21 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
     dry_run = getattr(args, "dry_run", False)
 
     if workspace_path:
-        workspace = Workspace(workspace_path, settings=settings)
+        workspace = Workspace(workspace_path, settings=settings, create=not dry_run)
         if dry_run:
             papers = workspace.papers
             outcome = apply_updates(papers, raw_updates, strict=strict)
+            counts = {label: 0 for label in TRIAGE_LABELS}
+            for paper in papers:
+                counts[paper.triage_label()] += 1
             result = {
                 "labelled": outcome.labelled,
                 "total": len(papers),
-                "summary": matrix.screen_summary(papers),
+                "summary": {
+                    "records": len(papers),
+                    "screened": len(papers) - counts["unreviewed"],
+                    **counts,
+                },
                 "unmatched": outcome.unmatched,
                 "invalid": outcome.invalid,
             }

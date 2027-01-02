@@ -283,6 +283,13 @@ class TestScreenBatchAndPrescreen:
         reloaded = Workspace(ws.path, settings=Settings(), create=False)
         assert reloaded.papers[0].triage_label() == "unreviewed"
 
+    def test_dry_run_does_not_create_a_missing_workspace(self, tmp_path) -> None:
+        missing = tmp_path / "missing"
+        assert main(
+            ["screen", "--workspace", str(missing), "--set", "core", "--dry-run"]
+        ) == 1
+        assert not missing.exists()
+
     def test_prescreen_reports_without_writing(self, tmp_path, capsys) -> None:
         raw = tmp_path / "raw.json"
         papers = [
