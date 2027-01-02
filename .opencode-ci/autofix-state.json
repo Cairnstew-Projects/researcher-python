@@ -447,6 +447,15 @@
           "ci": "green"
         }
       ]
+    },
+    "pr-52": {
+      "attempts": [
+        {
+          "issue": 52,
+          "at": "2027-01-02T03:22:00.091720897Z",
+          "outcome": "pending"
+        }
+      ]
     }
   },
   "events": [
@@ -982,6 +991,12 @@
       "type": "attempt",
       "fingerprint": "flow-feature",
       "at": "2027-01-02T03:18:06.502542069Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-52",
+      "issue": 52,
+      "at": "2027-01-02T03:22:00.091720897Z"
     }
   ]
 }
