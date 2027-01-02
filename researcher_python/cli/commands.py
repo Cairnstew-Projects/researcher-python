@@ -1440,7 +1440,9 @@ def _read_batch(path: str) -> list[dict[str, Any]]:
     return items
 
 
-def _print_label_result(result: Mapping[str, Any], path: str) -> None:
+def _print_label_result(
+    result: Mapping[str, Any], path: str, *, dry_run: bool = False
+) -> None:
     summary = result.get("summary") or {}
     print(
         _table(
@@ -1448,7 +1450,12 @@ def _print_label_result(result: Mapping[str, Any], path: str) -> None:
             [[key, str(value)] for key, value in summary.items()],
         )
     )
-    print(f"{result.get('labelled', 0)} record(s) labelled in {path}", file=sys.stderr)
+    verb = "would be labelled in" if dry_run else "labelled in"
+    suffix = " (dry run; nothing written)" if dry_run else ""
+    print(
+        f"{result.get('labelled', 0)} record(s) {verb} {path}{suffix}",
+        file=sys.stderr,
+    )
     unmatched = result.get("unmatched") or []
     if unmatched:
         print("unmatched ids: " + ", ".join(str(item) for item in unmatched), file=sys.stderr)
@@ -1500,11 +1507,30 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
         ]
 
     strict = not getattr(args, "lenient", False)
+    dry_run = getattr(args, "dry_run", False)
 
     if workspace_path:
-        workspace = Workspace(workspace_path, settings=settings)
-        result = workspace.label_many(raw_updates, strict=strict)
-        _print_label_result(result, str(workspace.path))
+        workspace = Workspace(workspace_path, settings=settings, create=not dry_run)
+        if dry_run:
+            papers = workspace.papers
+            outcome = apply_updates(papers, raw_updates, strict=strict)
+            counts = {label: 0 for label in TRIAGE_LABELS}
+            for paper in papers:
+                counts[paper.triage_label()] += 1
+            result = {
+                "labelled": outcome.labelled,
+                "total": len(papers),
+                "summary": {
+                    "records": len(papers),
+                    "screened": len(papers) - counts["unreviewed"],
+                    **counts,
+                },
+                "unmatched": outcome.unmatched,
+                "invalid": outcome.invalid,
+            }
+        else:
+            result = workspace.label_many(raw_updates, strict=strict)
+        _print_label_result(result, str(workspace.path), dry_run=dry_run)
         if not result["labelled"] and (result["unmatched"] or result["invalid"]):
             return 1
         return 0
@@ -1515,7 +1541,8 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
         raise ConfigurationError(f"{from_file} holds no records")
     outcome = apply_updates(papers, raw_updates, strict=strict)
     target = str(args.out or from_file)
-    export.write_result_file(papers, target, meta=envelope.meta or None)
+    if not dry_run:
+        export.write_result_file(papers, target, meta=envelope.meta or None)
     summary = matrix.screen_summary(papers)
     _print_label_result(
         {
@@ -1526,6 +1553,7 @@ def cmd_screen(args: argparse.Namespace, settings: Settings) -> int:
             "invalid": outcome.invalid,
         },
         str(target),
+        dry_run=dry_run,
     )
     if not outcome.labelled and (outcome.unmatched or outcome.invalid):
         return 1

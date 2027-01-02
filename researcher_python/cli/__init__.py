@@ -312,6 +312,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="apply valid batch updates and report invalid ones instead of "
         "refusing the whole batch",
     )
+    screen.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        action="store_true",
+        help="validate and report the updates without writing changes",
+    )
     screen.add_argument("--out", metavar="FILE", default=None,
                         help="write elsewhere (default: rewrite in place)")
 

@@ -293,6 +293,8 @@ accepts a batch so screening 1,000 records does not take 1,000 calls:
 `--batch FILE` accepts a JSON array or JSONL (`-` reads stdin). The batch is
 validated before anything is written; `--lenient` applies the valid entries and
 reports invalid ones. Unmatched ids are reported, never silently ignored.
+`--dry-run` validates and reports the would-be labels without writing the file
+or workspace.
 `python -m researcher_python label ...` is the compatibility alias and behaves
 exactly like `screen`. A `.jsonl` result file stays JSONL when `screen` or
 `prescreen --apply` writes it back; any other target keeps its versioned JSON
@@ -335,7 +337,7 @@ workspace with no log has no honest identification count.
 | `summary` | screening counts per triage label; `--by category,type,venue,year,access,label` adds composition buckets/percentages; `--top N` caps venue/type buckets |
 | `vocabulary` | next-round keyword candidates mined from the selected/core set; `--label`, `--all`, `--references`, `--top N` |
 | `verify` | resolve and verify references against the sources (`.bib`/`.ris`/`.json`/`.jsonl`, including CSL-JSON exports, or ids); `--source`, `--fail-on none\|mismatch\|unverified` |
-| `screen` | screen records: set labels / notes, one or a batch (`label` is an alias); `--set`, `--reason`, `--note`, `--id`, `--batch`, `--lenient`, `--out` |
+| `screen` | screen records: set labels / notes, one or a batch (`label` is an alias); `--set`, `--reason`, `--note`, `--id`, `--batch`, `--lenient`, `--dry-run`, `--out` |
 | `label` | alias of `screen` (the stored field is still called `label`) |
 | `prescreen` | flag obvious exclusions by rule; report by default, `--apply` writes them; `--year-from`/`--year-to`, `--rules`, `--exclude-types`, `--allow-no-abstract`, `--allow-no-title`, `--limit N` |
 | `snowball` | expand a core set through references/citations (`--workspace`, `--direction`, `--id`, `--core-label`, `--min-links`, `--limit`, `--max-results`, `--no-persist`), ranked by link count |
