@@ -232,6 +232,57 @@ class TestScreenBatchAndPrescreen:
         assert papers["10.1/a"].triage_label() == "general"
         assert "unknown triage label" in capsys.readouterr().err
 
+    def test_dry_run_previews_a_file_update_without_writing(
+        self, results_file, tmp_path, capsys
+    ) -> None:
+        before = results_file.read_bytes()
+        target = tmp_path / "screened.json"
+        batch = tmp_path / "batch.json"
+        batch.write_text(
+            json.dumps([{"id": "10.1/b", "label": "core", "note": "re-read"}])
+        )
+        code = main(
+            [
+                "screen",
+                str(results_file),
+                "--batch",
+                str(batch),
+                "--out",
+                str(target),
+                "--dry-run",
+            ]
+        )
+        captured = capsys.readouterr()
+        assert code == 0
+        assert "1 record(s) would be labelled" in captured.err
+        assert "dry run" in captured.err
+        assert "core" in captured.out
+        assert results_file.read_bytes() == before
+        assert not target.exists()
+
+    def test_dry_run_previews_a_workspace_update_without_writing(
+        self, tmp_path, capsys
+    ) -> None:
+        ws = Workspace(tmp_path / "ws", settings=Settings())
+        ws.record_search(
+            SearchParams(query="seed", sources=("openalex",), round=1),
+            PipelineResult(
+                papers=[_paper("10.1/a", 2020, "Core paper")],
+                by_source={"openalex": 1},
+            ),
+        )
+        before = ws.results_path.read_bytes()
+        code = main(
+            ["screen", "--workspace", str(ws.path), "--set", "core", "--dry-run"]
+        )
+        captured = capsys.readouterr()
+        assert code == 0
+        assert "would be labelled" in captured.err and "dry run" in captured.err
+        assert "core" in captured.out
+        assert ws.results_path.read_bytes() == before
+        reloaded = Workspace(ws.path, settings=Settings(), create=False)
+        assert reloaded.papers[0].triage_label() == "unreviewed"
+
     def test_prescreen_reports_without_writing(self, tmp_path, capsys) -> None:
         raw = tmp_path / "raw.json"
         papers = [
